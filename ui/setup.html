@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en" data-theme="slipstream">
+<head>
+<meta charset="utf-8">
+<title>Slipstream Setup</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="setup.css">
+</head>
+<body>
+<canvas id="air" aria-hidden="true"></canvas>
+<header data-tauri-drag-region>
+  <div class="brand" data-tauri-drag-region><img src="icon.png" alt="" width="30" height="30"><span>Slipstream</span></div>
+  <div id="controls"><button id="min" aria-label="Minimize"><svg class="i" viewBox="0 0 20 20"><path d="M5 10.5h10"/></svg></button><button id="close" aria-label="Close"><svg class="i" viewBox="0 0 20 20"><path d="m5.5 5.500 9 9m0-9-9 9"/></svg></button></div>
+</header>
+<main></main>
+<div id="blades" aria-hidden="true"><i></i><i></i><i></i></div>
+<dialog id="paper"><pre tabindex="0"></pre><button class="btn"></button></dialog>
+<script type="module" src="setup.js"></script>
+</body>
+</html>

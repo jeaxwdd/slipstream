@@ -1,0 +1,7 @@
+src-tauri/target
+src-tauri/gen
+setup/target
+setup/gen
+dist
+src-tauri/ffmpeg/*.dll
+src-tauri/ffmpeg/*.exe

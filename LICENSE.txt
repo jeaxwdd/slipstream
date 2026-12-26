@@ -1,0 +1,38 @@
+﻿SLIPSTREAM LICENSE
+Copyright (c) 2026 jeaxwd (jeaxtech.org). All rights reserved.
+
+1. Ownership. Slipstream, its source code, design, name, icon and texts belong to jeaxwd. You receive permission to use the program, not ownership of it.
+2. What you may do. You may install and use Slipstream free of charge on your own computers. Recordings and clips you make with it are yours.
+3. What you may not do without written permission from jeaxwd:
+   a) copy, publish, share or upload the program or its source code again, in whole or in part;
+   b) sell, rent, license or otherwise earn money with the program or its source code;
+   c) change the program, make another program from it, or present it under another name or as your own work;
+   d) decompile or take apart the program, except where the law allows it regardless of this license;
+   e) remove or change this license or the copyright notices.
+   Links to the official download page are welcome.
+4. If the source code can be seen somewhere, for example on GitHub, that is for viewing only. It gives no right to use, copy or publish it.
+5. Parts made by others. Slipstream contains or ships with software and fonts by other people, such as FFmpeg (GNU LGPL) and the fonts (SIL Open Font License). They stay under their own licenses, listed in THIRD-PARTY.txt and in the ffmpeg folder. Nothing here limits the rights those licenses give you, including replacing FFmpeg with your own version and taking the program apart as far as needed to debug such a change.
+6. No warranty. The program is provided "as is". As far as the law allows, jeaxwd is not liable for damage that comes from using it.
+7. The permission ends if you break these terms. You must then delete the program.
+
+Contact: https://jeaxtech.org
+
+
+SLIPSTREAM LİSANSI (Türkçe)
+Telif hakkı (c) 2026 jeaxwd (jeaxtech.org). Tüm hakları saklıdır.
+
+1. Sahiplik. Slipstream, kaynak kodu, tasarımı, adı, simgesi ve metinleri jeaxwd'ye aittir. Sana programın sahipliği değil, kullanma izni verilir.
+2. Yapabileceklerin. Slipstream'i kendi bilgisayarlarına ücretsiz kurup kullanabilirsin. Programla yaptığın kayıtlar ve klipler senindir.
+3. jeaxwd'nin yazılı izni olmadan yapamayacakların:
+   a) programı veya kaynak kodunu, tamamen ya da kısmen, kopyalamak, yeniden yayınlamak, paylaşmak veya yüklemek;
+   b) programı veya kaynak kodunu satmak, kiralamak, lisanslamak ya da ondan başka yolla para kazanmak;
+   c) programı değiştirmek, ondan başka bir program yapmak, başka adla veya kendi eserin gibi sunmak;
+   d) yasanın bu lisansa bakmadan izin verdiği durumlar dışında programı kaynak koda çevirmek veya çözmek;
+   e) bu lisansı veya telif bildirimlerini kaldırmak ya da değiştirmek.
+   Resmî indirme sayfasına bağlantı verebilirsin.
+4. Kaynak kodu bir yerde, örneğin GitHub'da görünüyorsa bu yalnızca incelemek içindir. Kullanma, kopyalama veya yayınlama hakkı vermez.
+5. Başkalarının yaptığı parçalar. Slipstream, FFmpeg (GNU LGPL) ve yazı tipleri (SIL Open Font License) gibi başkalarına ait yazılımlar içerir. Bunlar THIRD-PARTY.txt dosyasında ve ffmpeg klasöründe yazan kendi lisanslarına bağlıdır. Buradaki hiçbir madde o lisansların verdiği hakları kısıtlamaz; FFmpeg'i kendi sürümünle değiştirmek ve bu değişikliğin hatasını ayıklamak için gerektiği kadar programı çözmek buna dahildir.
+6. Garanti yoktur. Program "olduğu gibi" sunulur. Yasanın izin verdiği ölçüde jeaxwd, kullanımdan doğan zararlardan sorumlu değildir.
+7. Bu şartlara uymazsan izin sona erer ve programı silmen gerekir.
+
+İletişim: https://jeaxtech.org

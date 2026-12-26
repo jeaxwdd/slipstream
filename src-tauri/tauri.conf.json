@@ -1,0 +1,81 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Slipstream",
+  "version": "1.2.0",
+  "identifier": "app.slipstream.desktop",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self' ipc: http://ipc.localhost; img-src 'self' data: asset: http://asset.localhost https:; media-src 'self' asset: http://asset.localhost; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost https://speed.cloudflare.com",
+      "assetProtocol": {
+        "enable": true,
+        "scope": []
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "displayLanguageSelector": true,
+        "languages": [
+          "English",
+          "Turkish",
+          "German",
+          "French",
+          "Spanish",
+          "PortugueseBR",
+          "Russian",
+          "Arabic",
+          "Japanese",
+          "Korean",
+          "SimpChinese",
+          "TradChinese",
+          "Italian",
+          "Dutch",
+          "Polish"
+        ],
+        "installerHooks": "./windows/hooks.nsh"
+      },
+      "webviewInstallMode": {
+        "type": "embedBootstrapper"
+      }
+    },
+    "resources": {
+      "ffmpeg/*": "ffmpeg/",
+      "../LICENSE.txt": "LICENSE.txt",
+      "../THIRD-PARTY.txt": "THIRD-PARTY.txt"
+    },
+    "publisher": "jeaxwd",
+    "copyright": "© 2026 jeaxwd. All rights reserved.",
+    "homepage": "https://jeaxtech.org",
+    "license": "LicenseRef-Slipstream",
+    "licenseFile": "../LICENSE.txt",
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEVGOEM4OURCQ0E4QzhCNTkKUldSWmk0eksyNG1NNzJxUWtwd2h5N0xsTlU0Vnc4cGt1aXJ5cDdnNXpDTkg2Y3BhVmJBSnFZUkMK",
+      "endpoints": [
+        "https://jeaxtech.org/update/slipstream.json"
+      ],
+      "windows": {
+        "installMode": "quiet"
+      }
+    }
+  }
+}

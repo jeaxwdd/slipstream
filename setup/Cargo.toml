@@ -1,0 +1,23 @@
+[package]
+name = "slipstream-setup"
+version = "1.2.0"
+description = "Slipstream Setup"
+authors = ["jeaxwd"]
+license-file = "../LICENSE.txt"
+publish = false
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde_json = "1"
+winreg = "0.56"
+windows = { version = "0.61", features = ["Win32_System_Com", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging", "Win32_Storage_FileSystem"] }
+
+[profile.release]
+opt-level = 2
+lto = true
+codegen-units = 1
+strip = true
