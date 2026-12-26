@@ -835,7 +835,7 @@ const pages = {
     return [
       h('section.hero', null, air,
         h('div.top', null, h('div', null, h('h1', { id: 'state' }), h('p', { id: 'note' }), btn(t('what_boost'), null, () => modal(t('what_boost'), 'plan', h('div.steps', null, ['mem', 'cpu', 'power', 'not'].map(k => h('div.row.step', null, h('span', null, h('b', null, t('wb_' + k)), h('small', null, t(`wb_${k}_d`))))))))),
-          h('div.launch', null, h('button.boost', { id: 'boost', onclick: toggleBoost }), btn(t('deep'), 'plan', deepBoost))),
+          h('div.launch', null, h('button.boost', { id: 'boost', onclick: toggleBoost }), btn(t('deep'), 'optimize', deepBoost))),
         h('div.console', null, dial(), h('div.scope', null, svg, h('span.key.a', null, t('memory')), h('span.key.b', null, t('processor')), h('small', null, t('last_min')))),
         h('div.gauges.num', null, gauge('memory', 'mem'), gauge('processor', 'cpu'), fact('frame', 'frame'), fact('fps', 'won'))),
       h('section.tools', null, ['counter', 'ram', 'net_fix', 'repair', 'check', 'find'].map(k => h('button.tool', { onclick: () => openTool(k) }, icon(TOOLS[k]), t(k)))),
