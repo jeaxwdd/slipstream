@@ -59,6 +59,7 @@ enum Route {
     /// NVIDIA: the encoder reads the screen texture itself.
     Direct,
     /// AMD: the card converts and scales, only the small result passes through memory.
+    /// Without that detour a tenth of the recordings showed a frozen picture.
     Amd,
     /// NVIDIA laptops, where another card owns the screen: the encoder does the colours.
     Rgb,
@@ -211,7 +212,7 @@ pub fn encoder_args(name: &str, bitrate: u64) -> Vec<String> {
         "h264_amf" => &["-quality", "balanced", "-rc", "vbr_peak"],
         "h264_nvenc" => &["-preset", "p4", "-rc", "vbr"],
         "h264_qsv" => &["-preset", "faster"],
-        "mf_hw" => &["-hw_encoding", "1", "-shortest_buf_duration", "0.2"], // with the usual 10 seconds it waits for the sound forever
+        "mf_hw" => &["-hw_encoding", "1", "-rate_control", "u_vbr", "-shortest_buf_duration", "0.2"], // left alone it writes twice the size; with the usual 10 seconds it waits for the sound forever
         "libopenh264" => &["-rc_mode", "bitrate"],
         _ => &[],
     };
@@ -247,7 +248,8 @@ fn shared() -> MutexGuard<'static, Option<Shared>> {
 }
 macro_rules! with { ($s:ident => $e:expr) => {{ let mut g = shared(); let $s = g.as_mut().unwrap(); $e }} }
 
-struct Engine { child: Child, way: (&'static str, Route), stop: Arc<AtomicBool>, config: Config, /// Set while the picture comes a spare way: when that was last checked.
+struct Engine { child: Child, way: (&'static str, Route), stop: Arc<AtomicBool>, config: Config, /// When it began, until the memory it needed only for that is given back.
+    fresh: Option<Instant>, /// Set while the picture comes a spare way: when that was last checked.
     spare: Option<Instant> }
 impl Engine {
     fn start(c: Config) -> Option<Engine> {
@@ -255,7 +257,8 @@ impl Engine {
         let (w, h) = size(&fit);
         let fps = fit.fps.to_string();
         let mut child = ffmpeg().args(card_args(&fit, source))
-            .args(["-f", "f32le", "-ar", "48000", "-ac", "2", "-i", "pipe:0", "-filter_complex", &grab(&fit, route, source)])
+            // One thread per core only adds memory and processor time here.
+            .args(["-filter_complex_threads", "2", "-f", "f32le", "-ar", "48000", "-ac", "2", "-i", "pipe:0", "-filter_complex", &grab(&fit, route, source)])
             .args(["-map", "[v]", "-map", "0:a", "-fps_mode", "cfr", "-r", &fps, "-g", &fps])
             .args(encoder_args(name, bitrate(w, h, fit.fps, &fit.quality)))
             // Every second starts with a complete picture and its headers, so a clip can begin at any second.
@@ -279,7 +282,7 @@ impl Engine {
                 });
             }
         });
-        Some(Engine { child, way: (name, route), stop, config: c, spare: (source != Source::Card).then(Instant::now) })
+        Some(Engine { child, way: (name, route), stop, config: c, fresh: Some(Instant::now()), spare: (source != Source::Card).then(Instant::now) })
     }
     fn end(mut self) {
         self.stop.store(true, Relaxed); // sound ends, so ffmpeg finishes the stream by itself
@@ -318,7 +321,9 @@ pub fn supervise() {
         let stuck = quiet > 80;
         if stuck {
             (quiet, healthy, stalls) = (0, 0, stalls + 1);
-            if let Some(e) = engine.as_ref().filter(|e| stalls > 1 && e.way.0 != "libopenh264") {
+            // No second chance for an encoder that already stood still another way.
+            let known = |e: &Engine| STUCK.lock().unwrap().iter().any(|s| s.0 == e.way.0);
+            if let Some(e) = engine.as_ref().filter(|e| (stalls > 1 || known(e)) && e.way.0 != "libopenh264") {
                 STUCK.lock().unwrap().push(e.way);
                 FOUND.lock().unwrap().clear();
                 stalls = 0;
@@ -335,6 +340,8 @@ pub fn supervise() {
             with!(s => { s.live = false; if !want { s.ring.clear() } });
             if ended { failures.push(Instant::now()) }
         }
+        // Most of ffmpeg's memory is only used while it starts: 127 MB become 30, and no picture is lost.
+        if let Some(e) = engine.as_mut().filter(|e| live && e.fresh.is_some_and(|t| t.elapsed() > Duration::from_secs(10))) { e.fresh = None; sys::trim(e.child.id()) }
         if recording && !started && live && engine.is_some() { new_part(true) }
         failures.retain(|t| t.elapsed() < Duration::from_secs(20));
         if want && engine.is_none() {

@@ -313,8 +313,33 @@ fn frugal(app: AppHandle, focused: bool) {
     if focused { return set(&app, false) }
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_secs(4));
-        if app.get_webview_window("main").is_some_and(|w| !w.is_focused().unwrap_or(true)) { set(&app, true) }
+        let Some(w) = app.get_webview_window("main").filter(|w| !w.is_focused().unwrap_or(true)) else { return };
+        set(&app, true);
+        if w.is_minimized().unwrap_or(false) { sleep(&w) }
     });
+}
+/// The page of a minimized window stands still, so it needs hardly any memory while a game runs.
+static ASLEEP: AtomicBool = AtomicBool::new(false);
+fn sleep(w: &WebviewWindow) {
+    let window = w.clone();
+    let _ = w.with_webview(move |v| unsafe {
+        use webview2_com::{Microsoft::Web::WebView2::Win32::*, TrySuspendCompletedHandler};
+        if !window.is_minimized().unwrap_or(false) { return } // opened again in the meantime
+        let c = v.controller();
+        if let Ok(page) = c.CoreWebView2().and_then(|p| windows_core::Interface::cast::<ICoreWebView2_3>(&p)) {
+            ASLEEP.store(true, Ordering::Relaxed);
+            let _ = c.SetIsVisible(false);
+            let mut browser = 0;
+            let _ = page.BrowserProcessId(&mut browser);
+            let _ = page.TrySuspend(&TrySuspendCompletedHandler::create(Box::new(move |_, asleep| {
+                if asleep && browser != 0 { std::thread::spawn(move || sys::trim_family(browser)); }
+                Ok(())
+            })));
+        }
+    });
+}
+fn wake(w: &WebviewWindow) {
+    if ASLEEP.swap(false, Ordering::Relaxed) { let _ = w.with_webview(|v| unsafe { let _ = v.controller().SetIsVisible(true); }); }
 }
 
 fn main() {
@@ -346,8 +371,13 @@ fn main() {
             rec_state, rec_toggle, rec_clip, rec_shot, screens, clips_list, clip_meta, clip_thumb, clip_strip, clip_rename, clip_delete,
             clip_export, export_progress, export_cancel, system_report, refresh_rate, shutdown_in, rec_folder_pick, security_check, net_talkers, ram_trim, drives, heat_run, heat_state, game_sizes, game_remove, net_scan, dns_set, repair_scan, repair_run, repair_state, open_page, health_scan, file_copies, notice_test, update_check, update_start, update_step, mics, sound_try, sound_levels, flush_dns, restore_point])
         .on_window_event(|w, e| if let WindowEvent::Focused(on) = e {
+            if let Some(w) = w.app_handle().get_webview_window("main").filter(|_| *on) { wake(&w) }
             frugal(w.app_handle().clone(), *on);
+        } else if let WindowEvent::Resized(_) = e {
+            // A window can come back without getting the focus.
+            if let Some(m) = w.app_handle().get_webview_window("main") { if m.is_minimized().unwrap_or(false) { frugal(w.app_handle().clone(), false) } else { wake(&m) } }
         } else if let WindowEvent::Destroyed = e {
+            ASLEEP.store(false, Ordering::Relaxed);
             files::clear();
             // Hands back what the window needed. The small core keeps running in the tray.
             std::thread::spawn(|| { std::thread::sleep(std::time::Duration::from_secs(3)); sys::trim(std::process::id()) });

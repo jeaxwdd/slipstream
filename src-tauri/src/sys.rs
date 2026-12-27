@@ -159,6 +159,21 @@ pub fn trim(pid: u32) {
     });
 }
 
+/// The same for a program and the helpers it started.
+pub fn trim_family(pid: u32) {
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        let mut e: PROCESSENTRY32W = std::mem::zeroed();
+        e.dwSize = size_of::<PROCESSENTRY32W>() as u32;
+        let mut ok = Process32FirstW(snap, &mut e);
+        while ok != 0 {
+            if e.th32ProcessID == pid || e.th32ParentProcessID == pid { trim(e.th32ProcessID) }
+            ok = Process32NextW(snap, &mut e);
+        }
+        CloseHandle(snap);
+    }
+}
+
 /// Moves a process from one priority class to another. False if it was not in `from`.
 pub fn shift_priority(pid: u32, from: u32, to: u32) -> bool {
     with_process(pid, PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SET_INFORMATION, |h| unsafe {
