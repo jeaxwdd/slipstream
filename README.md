@@ -8,7 +8,7 @@
 
 Frees memory, gives the game the processor, tunes 2000 games one by one, records your best moments, and puts everything back when you are done.
 
-[**Download for Windows**](https://github.com/jeaxwdd/slipstream/releases/latest/download/Slipstream-Setup.exe) · [Website](https://jeaxtech.org/apps/slipstream) · [What's new](docs/releases/v1.2.0.md)
+[**Download for Windows**](https://github.com/jeaxwdd/slipstream/releases/latest/download/Slipstream-Setup.exe) · [Website](https://jeaxtech.org/apps/slipstream) · [What's new](docs/releases/v1.2.1.md)
 
 ![Slipstream running: the detailed boost, game deals, recording and tools](docs/media/demo.gif)
 
@@ -18,7 +18,7 @@ Frees memory, gives the game the processor, tunes 2000 games one by one, records
 
 ## What it does
 
-- **Boosts with one press.** Hands back unused memory, slows background programs and switches to the fast power plan. Turn it off and all of it goes back. In the detailed boost you choose the parts yourself.
+- **Boosts with one press.** Hands back unused memory, slows background programs and switches to the fast power plan. When you close the game all of it goes back by itself, and after 30 minutes without a game too. In the detailed boost you choose the parts yourself.
 - **Knows 2000 games.** Each has its type and anti-cheat noted, and gets settings that fit. For many of them, such as Counter-Strike 2, Fortnite, VALORANT and Arma Reforger, it also tunes the game's own settings file, with a backup first.
 - **Does not touch the picture unless you ask.** The original preset only changes things you cannot see. Nothing is ever put inside a game.
 - **Shows your FPS** in a small counter, in the corner you choose, and tells you whether the graphics card, the processor or memory holds you back.
@@ -32,7 +32,7 @@ Frees memory, gives the game the processor, tunes 2000 games one by one, records
 
 1. Download and run [Slipstream-Setup.exe](https://github.com/jeaxwdd/slipstream/releases/latest/download/Slipstream-Setup.exe). It asks for your language first. The file is not code-signed, so SmartScreen may appear: choose **More info → Run anyway**.
 2. Open Slipstream and press **Boost now**, or start a game from the **Games** page. It boosts by itself and stops when the game closes.
-3. During a game press **Alt+F8** to save the last seconds, **Alt+F7** to record. You can change the keys. Replay is on while a game runs; turn it off on the **Record** page if you want every last frame.
+3. During a game press **Alt+F8** to save the last seconds, **Alt+F7** to record. You can change the keys. The last seconds are always kept ready, also when nothing is being recorded. On the **Record** page you can limit that to games or turn it off if you want every last frame.
 
 Needs Windows 10 or 11, 64-bit, and no administrator rights. A few settings ask for approval, and say so.
 
@@ -62,7 +62,7 @@ Tested on AMD only so far. NVIDIA and Intel recording is built in but not yet te
 
 ## Languages
 
-The setup speaks 40 languages. Inside the app, English and Turkish are complete; the other 38 use the right number and date formats but still show English texts. Translations are on the way.
+The setup and the app speak 40 languages. English and Turkish are written by hand. The other 38 were translated by computer and checked by translating them back, so some sentences may sound odd. If you spot a mistake, please [open an issue](https://github.com/jeaxwdd/slipstream/issues).
 
 ## Privacy
 

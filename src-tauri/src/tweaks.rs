@@ -26,7 +26,8 @@ static TWEAKS: &[Tweak] = &[
     Tweak { id: "dvr", impact: 2, recommended: true, restart: false, regs: &[
         r(CU, r"System\GameConfigStore", "GameDVR_Enabled", 0, Some(1)),
         r(CU, r"Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled", 0, Some(1))] },
-    Tweak { id: "bgapps", impact: 2, recommended: true, restart: false, regs: &[
+    // Not recommended: on some Windows 10 versions it stops Start menu search and app notifications.
+    Tweak { id: "bgapps", impact: 2, recommended: false, restart: false, regs: &[
         r(CU, r"Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications", "GlobalUserDisabled", 1, Some(0))] },
     Tweak { id: "sticky", impact: 1, recommended: true, restart: false, regs: &[] },
     Tweak { id: "tips", impact: 1, recommended: true, restart: false, regs: &[

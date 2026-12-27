@@ -15,9 +15,9 @@ export function recorder(x) {
     if (state.saved) { toast(t('rec_saved', { g: state.saved })); if (document.body.dataset.page === 'record' && tab === 'clips') x.render(); }
     document.querySelector('#nav-record')?.classList.toggle('live', state.recording != null);
   }
-  const rate = (p = '') => {
-    const r = prefs.rec, s = screens[r.monitor] || screens[0], own = r[p + 'height'], H = own && own < s[1] ? own : s[1], W = s[0] * H / s[1];
-    return W * H * r[p + 'fps'] * { low: .06, mid: .1, high: .17 }[r[p + 'quality']] / 8 + 20000; // bytes a second, as in rec.rs
+  const rate = () => {
+    const r = prefs.rec, s = screens[r.monitor] || screens[0], own = r.height, H = own && own < s[1] ? own : s[1], W = s[0] * H / s[1];
+    return W * H * r.fps * { low: .04, mid: .065, high: .11 }[r.quality] / 8 + 20000; // bytes a second, as in rec.rs
   };
 
   // A button that takes the next key combination.
@@ -37,7 +37,7 @@ export function recorder(x) {
       if (combo === name && name[0] !== 'F' || name === 'F') return toast(t('key_need'));
       if (['key_clip', 'key_rec', 'key_shot'].some(o => o !== k && prefs.rec[o] === combo)) return toast(t('key_used'));
       await set(k, combo); end();
-      setTimeout(async () => { await pull(); if (state?.busy_keys.includes(combo)) toast(t('key_taken', { a: combo })); }, 400);
+      setTimeout(async () => { await pull(); if (state?.busy_keys.includes(combo)) toast(t('key_taken', { a: combo }), 'bad'); }, 400);
     };
     return b;
   }
@@ -53,7 +53,7 @@ export function recorder(x) {
       const on = state?.recording != null, r = prefs.rec;
       deck.classList.toggle('on', on); deck.classList.toggle('armed', !on && !!state?.live);
       time.textContent = on ? clock(state.recording) : state?.live ? t('rec_armed') : t('rec_off');
-      note.textContent = on ? t('rec_on_d', { n: bytes(rate() * state.recording) }) : state?.live ? t('rec_armed_d', { n: fmt(r.seconds), m: bytes(state.mb * 2 ** 20) }) : t(r.replay === 'game' ? 'rec_wait_d' : 'rec_off_d');
+      note.textContent = on ? t('rec_on_d') : state?.live ? t('rec_armed_d', { n: fmt(Math.max(1, state.held)) }) : t(r.replay !== 'off' ? 'rec_wait_d' : 'rec_off_d');
       main.textContent = t(on ? 'rec_stop' : 'rec_start');
       save.lastChild.textContent = t('rec_clip', { n: fmt(r.seconds) });
       save.disabled = !state?.live;
@@ -72,12 +72,12 @@ export function recorder(x) {
 
   function setup() {
     const r = prefs.rec, s = screens[r.monitor] || screens[0], size = h('p.num.fine'), ringSize = h('p.num.fine');
-    const redo = () => { size.textContent = t('rec_size', { n: bytes(rate() * 60) }); ringSize.textContent = t('rec_ring', { n: bytes(rate('r_') * prefs.rec.seconds) }); };
+    const redo = () => { size.textContent = t('rec_size', { n: bytes(rate() * 60) }); ringSize.textContent = t('rec_ring', { n: bytes(rate() * prefs.rec.seconds) }); };
     const pick = (k, opts, label) => seg(opts, r[k], v => { set(k, v); redo(); }, label);
-    const picture = p => [
-      row(t('rec_height'), null, pick(p + 'height', [[0, t('original')], ...[1440, 1080, 720].filter(n => n < s[1]).map(n => [n, n + 'p'])], t('rec_height'))),
-      row(t('rec_fps'), null, pick(p + 'fps', [30, 60, 120].filter(n => n <= 60 || n <= s[2] + 1).map(n => [n, String(n)]), t('rec_fps'))),
-      row(t('rec_quality'), null, pick(p + 'quality', ['low', 'mid', 'high'].map(k => [k, t('q_' + k)]), t('rec_quality')))];
+    const picture = [
+      row(t('rec_height'), null, pick('height', [[0, t('original')], ...[1440, 1080, 720].filter(n => n < s[1]).map(n => [n, n + 'p'])], t('rec_height'))),
+      row(t('rec_fps'), null, pick('fps', [30, 60, 120].filter(n => n <= 60 || n <= s[2] + 1).map(n => [n, String(n)]), t('rec_fps'))),
+      row(t('rec_quality'), null, pick('quality', ['low', 'mid', 'high'].map(k => [k, t('q_' + k)]), t('rec_quality')))];
     const long = n => n < 60 ? t('sec', { n: fmt(n) }) : n % 60 ? `${t('mins', { n: fmt(Math.floor(n / 60)) })} ${t('sec', { n: fmt(n % 60) })}` : t('mins', { n: fmt(n / 60) });
     const len = h('b.num.len', null, long(r.seconds)), range = h('input', { type: 'range', min: 10, max: 300, step: 5, value: r.seconds, 'aria-label': t('rec_seconds'),
       oninput: () => { len.textContent = long(+range.value); }, onchange: () => { set('seconds', +range.value); presets(); redo(); } });
@@ -86,14 +86,14 @@ export function recorder(x) {
     const box = h('div.cols', null,
       h('div.panel', null, h('h2', null, t('rec_replay')), h('p', null, t('rec_when_d')),
         row(t('rec_when'), null, pick('replay', ['off', 'game', 'always'].map(k => [k, t('replay_' + k)]), t('rec_when'))),
-        h('div.row.stack', null, h('span', null, h('b', null, t('rec_seconds'))), len, h('div.slide', null, range), quick), ...picture('r_'), ringSize),
-      h('div.panel', null, h('h2', null, t('rec_normal')), h('p', null, t('rec_normal_d')), ...picture(''),
+        h('div.row.stack', null, h('span', null, h('b', null, t('rec_seconds'))), len, h('div.slide', null, range), quick), ringSize),
+      h('div.panel', null, h('h2', null, t('rec_picture')), h('p', null, t('rec_picture_d')), ...picture,
         ...(screens.length > 1 ? [row(t('rec_monitor'), null, pick('monitor', screens.map((m, i) => [i, `${i + 1}: ${m[0]}×${m[1]}`]), t('rec_monitor')))] : []), size),
       h('div.panel', null, h('h2', null, t('rec_keys')), h('p', null, t('rec_keys_d')),
         ...[['key_clip', 'rec_k_clip'], ['key_rec', 'rec_k_rec'], ['key_shot', 'rec_shot']].map(([k, l]) => row(t(l), state?.busy_keys.includes(r[k]) ? t('key_taken', { a: r[k] }) : null, keyBtn(k)))),
       h('div.panel', null, h('h2', null, t('rec_notice')),
         row(t('notice_on'), t('notice_d'), sw(r.notice, v => set('notice', v))), row(t('tick_on'), null, sw(r.tick, v => set('tick', v))), btn(t('notice_try'), 'play', () => call('notice_test'))),
-      h('div.panel', null, h('h2', null, t('rec_where')), h('p', { dir: 'ltr' }, state?.folder || ''),
+      h('div.panel', null, h('h2', null, t('rec_where')), h('p', { dir: 'ltr' }, state?.folder || ''), r.folder && state && state.folder !== r.folder && h('p.fine', null, `${t('rec_pick_bad')} (${r.folder})`),
         h('div.lead', null, btn(t('rec_pick'), 'folder', async () => {
           const d = await call('rec_folder_pick').catch(() => null);
           if (d === '') return toast(t('rec_pick_bad'));
@@ -154,7 +154,7 @@ export function recorder(x) {
         const face = h('span.shot', null, icon(c.image ? 'image' : 'play'));
         call('clip_thumb', { path: c.path, time: c.time }).catch(() => null).then(src => src && face.prepend(h('img', { src, alt: '' })));
         return h('div.clip', null, h('button.open', { 'aria-label': c.name, onclick: () => c.image ? call('open_path', { path: c.path, reveal: false }) : edit(c) }, face),
-          h('div.under', null, h('div', null, h('b', { title: c.name }, c.name), h('small.num', null, `${new Date(c.time).toLocaleString(prefs.lang, { dateStyle: 'medium', timeStyle: 'short' })}, ${bytes(c.size)}`)),
+          h('div.under', null, h('div', null, h('b', { title: c.name }, c.name.replace(/^Slipstream /, '')), h('small.num', null, `${new Date(c.time).toLocaleString(prefs.lang, { dateStyle: 'medium', timeStyle: 'short' })}, ${bytes(c.size)}`)),
             iconBtn(t('reveal'), 'folder', () => call('open_path', { path: c.path, reveal: true })), iconBtn(t('delete'), 'clean', () => remove(c))));
       }));
       if (!list.length) grid.replaceChildren(h('p.empty', null, t('no_clips')));

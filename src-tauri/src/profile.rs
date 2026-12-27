@@ -4,7 +4,7 @@ use serde::Serialize;
 use std::{collections::HashMap, fs, path::{Path, PathBuf}, sync::Mutex};
 use winreg::{enums::HKEY_CURRENT_USER, RegKey};
 
-const NOT_GAME: &[&str] = &["crash", "unins", "setup", "install", "redist", "launcher", "anticheat", "battleye", "beservice", "helper", "report", "updater", "dotnet", "directx", "dxweb"];
+const NOT_GAME: &[&str] = &["crashh", "crashr", "crashp", "crashd", "crashs", "crashu", "crash.exe", "crash_", "crashmon", "unins", "setup", "install", "redist", "launcher", "anticheat", "battleye", "beservice", "helper", "report", "updater", "dotnet", "directx", "dxweb"];
 pub fn is_game_exe(name: &str) -> bool {
     let n = name.to_lowercase();
     n.ends_with(".exe") && !NOT_GAME.iter().any(|w| n.contains(w))
@@ -31,7 +31,10 @@ fn exe(g: &steam::Game) -> Option<PathBuf> {
     static CACHE: Mutex<Option<HashMap<u32, Option<PathBuf>>>> = Mutex::new(None);
     if let Some(e) = &g.exe { return Some(e.into()) }
     let mut c = CACHE.lock().unwrap();
-    c.get_or_insert_default().entry(g.id).or_insert_with(|| main_exe(Path::new(&g.dir))).clone()
+    let e = c.get_or_insert_default().entry(g.id).or_default();
+    // Looked up again after an update moved it, or while the game was still downloading.
+    if !e.as_ref().is_some_and(|p| p.is_file()) { *e = main_exe(Path::new(&g.dir)) }
+    e.clone()
 }
 
 // Values are upper limits: a setting the player already has lower stays lower. A leading '=' always applies,
@@ -95,8 +98,8 @@ static CONFIGS: &[Config] = &[
     Config { ids: &[238960], name: "", path: r"{docs}\My Games\Path of Exile\production_Config.ini", section: None, cloud: false, smooth: &[("vsync", "!")], balanced: &[], performance: &[] },
     Config { ids: &[2694490], name: "", path: r"{docs}\My Games\Path of Exile 2\poe2_production_Config.ini", section: None, cloud: false, smooth: &[("vsync", "!")], balanced: &[], performance: &[] },
     Config { ids: &[730], name: "", path: r"{steam}\userdata\*\730\local\cfg\cs2_video.txt", section: None, cloud: false, smooth: &[("setting.mat_vsync", "0"), ("setting.r_low_latency", "^1")],
-        balanced: &[("setting.mat_vsync", "0"), ("setting.r_low_latency", "=1"), ("setting.videocfg_ao_detail", "1"), ("setting.videocfg_particle_detail", "1"), ("setting.msaa_samples", "4")],
-        performance: &[("setting.mat_vsync", "0"), ("setting.r_low_latency", "=1"), ("setting.videocfg_ao_detail", "0"), ("setting.videocfg_particle_detail", "0"), ("setting.shaderquality", "0"), ("setting.videocfg_texture_detail", "0"), ("setting.msaa_samples", "2"), ("setting.videocfg_shadow_quality", "1")] },
+        balanced: &[("setting.mat_vsync", "0"), ("setting.r_low_latency", "^1"), ("setting.videocfg_ao_detail", "1"), ("setting.videocfg_particle_detail", "1"), ("setting.msaa_samples", "4")],
+        performance: &[("setting.mat_vsync", "0"), ("setting.r_low_latency", "^1"), ("setting.videocfg_ao_detail", "0"), ("setting.videocfg_particle_detail", "0"), ("setting.shaderquality", "0"), ("setting.videocfg_texture_detail", "0"), ("setting.msaa_samples", "2"), ("setting.videocfg_shadow_quality", "1")] },
     Config { ids: &[570], name: "", path: r"{dir}\game\dota\cfg\video.txt", section: None, cloud: false, smooth: &[("setting.mat_vsync", "0")],
         balanced: &[("setting.mat_vsync", "0"), ("setting.r_ssao", "0"), ("setting.dota_portrait_animate", "0"), ("setting.r_grass_quality", "1")],
         performance: &[("setting.mat_vsync", "0"), ("setting.r_ssao", "0"), ("setting.dota_portrait_animate", "0"), ("setting.r_grass_quality", "0"), ("setting.shaderquality", "0"), ("setting.dota_cheap_water", "=1")] },
@@ -157,7 +160,8 @@ fn aim(old: &str, rule: &str, hz: u32) -> Option<String> {
         return Some(if old.starts_with(char::is_uppercase) { v[..1].to_uppercase() + &v[1..] } else { v.into() });
     }
     let now = level(old)?;
-    if rule == "^hz" { return (now > 0. && now < hz as f64).then(|| if old.contains('.') { format!("{hz}.000000") } else { hz.to_string() }) }
+    // Players with a variable refresh screen cap a little below its rate on purpose, so that is left alone.
+    if rule == "^hz" { return (now > 0. && now < hz as f64 * 0.9).then(|| if old.contains('.') { format!("{hz}.000000") } else { hz.to_string() }) }
     match rule.strip_prefix('^') { Some(v) => (now < level(v)?).then(|| v.into()), None => (now > level(rule)?).then(|| rule.into()) }
 }
 /// Rewrites the values `f` returns something for. Returns the new text and how many values changed.
@@ -212,7 +216,7 @@ fn configs(g: &steam::Game) -> Vec<Conf> {
     if let Some(c) = CONFIGS.iter().find(|c| c.ids.contains(&g.id) || c.name.split('|').any(|n| !n.is_empty() && g.name.eq_ignore_ascii_case(n))) {
         let docs: String = RegKey::predef(HKEY_CURRENT_USER).open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders")
             .and_then(|k| k.get_value("Personal")).unwrap_or_default();
-        let path = c.path.replace("{dir}", &g.dir).replace("{docs}", &docs).replace("%USERPROFILE%", &env("USERPROFILE")).replace("%LOCALAPPDATA%", &env("LOCALAPPDATA")).replace("%APPDATA%", &env("APPDATA"))
+        let path = c.path.replace("{dir}", g.dir.strip_suffix("\\_retail_").unwrap_or(&g.dir)).replace("{docs}", &docs).replace("%USERPROFILE%", &env("USERPROFILE")).replace("%LOCALAPPDATA%", &env("LOCALAPPDATA")).replace("%APPDATA%", &env("APPDATA"))
             .replace("{steam}", &steam::root().unwrap_or_default().to_string_lossy().replace('/', "\\"));
         return expand(&path).into_iter().map(|path| Conf { path, section: c.section, cloud: c.cloud, smooth: c.smooth, balanced: c.balanced, performance: c.performance }).collect();
     }
@@ -225,6 +229,18 @@ fn configs(g: &steam::Game) -> Vec<Conf> {
                 .into_iter().map(|path| Conf { path, section: None, cloud: false, smooth: UNREAL_SMOOTH, balanced: UNREAL.0, performance: UNREAL.1 }).collect(),
         _ => vec![],
     }
+}
+/// Replaces a settings file. Players often write-protect it against the game, so that is lifted and put back.
+fn put(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    let Ok(old) = fs::metadata(path).map(|m| m.permissions()) else { return store::write_atomic(path, data) };
+    if !old.readonly() { return store::write_atomic(path, data) }
+    let mut open = old.clone();
+    #[allow(clippy::permissions_set_readonly_false)] // Windows only: clears the read-only mark
+    open.set_readonly(false);
+    fs::set_permissions(path, open)?;
+    let r = store::write_atomic(path, data);
+    let _ = fs::set_permissions(path, old);
+    r
 }
 fn read(c: &Conf) -> String { fs::read_to_string(&c.path).unwrap_or_default() }
 
@@ -262,12 +278,13 @@ fn restore(id: u32, list: &[Conf]) -> bool {
         let from = e.path();
         ok &= (|| {
             let to = PathBuf::from(fs::read_to_string(&from)?);
+            if !to.exists() { return Ok(()) } // the game or its settings are gone, so nothing is left to put back
             let original = fs::read(from.with_extension("bak"))?;
             let new = match (list.iter().find(|c| c.path == to), fs::read_to_string(&to), std::str::from_utf8(&original)) {
                 (Some(c), Ok(now), Ok(o)) => revert(&now, o, c, hz()).into_bytes(),
                 _ => original,
             };
-            store::write_atomic(&to, &new)
+            put(&to, &new)
         })().is_ok();
     }
     if ok { let _ = fs::remove_dir_all(d); }
@@ -277,7 +294,7 @@ fn restore(id: u32, list: &[Conf]) -> bool {
 fn set_files(g: &steam::Game, preset: &str, smooth: bool) -> &'static str {
     if boost::running().is_some_and(|r| r.0 == g.id) { return "running" } // the game would overwrite the file on exit
     let mut list = configs(g);
-    list.retain(|c| !c.cloud);
+    list.retain(|c| !c.cloud && fs::read_to_string(&c.path).is_ok()); // some games write another text encoding: leave those alone
     // Start from the original each time, so Balanced after Performance is really Balanced.
     if backup_dir(g.id).exists() && !restore(g.id, &list) { return "failed" }
     if preset == "original" && !smooth { return "ok" }
@@ -290,7 +307,7 @@ fn set_files(g: &steam::Game, preset: &str, smooth: bool) -> &'static str {
             let (t, m) = patch(&new, c.section, set, hz);
             (new, n) = (t, n + m);
         }
-        if n > 0 && !(back_up(g.id, i, &c.path) && store::write_atomic(&c.path, new.as_bytes()).is_ok()) { restore(g.id, &list); return "failed" }
+        if n > 0 && !(back_up(g.id, i, &c.path) && put(&c.path, new.as_bytes()).is_ok()) { restore(g.id, &list); return "failed" }
     }
     "ok"
 }
@@ -315,6 +332,9 @@ fn per_app(g: &steam::Game, path: &str, on: bool, was: bool, old: &mut Option<St
     reg_set(path, &exe, Some(&new))
 }
 
+/// Whether the graphics choice is really there: it belongs to a path, and an update can move the game.
+fn gpu_set(g: &steam::Game) -> bool { exe(g).and_then(|e| reg_get(GPU, &e.to_string_lossy())).is_some_and(|v| v.contains("GpuPreference=2")) }
+
 /// Applies wanted options and saves what really took effect. Returns "ok" or the reason something did not.
 pub fn apply(id: u32, want: store::GameOpts) -> &'static str {
     let games = steam::known();
@@ -326,7 +346,7 @@ pub fn apply(id: u32, want: store::GameOpts) -> &'static str {
         match set_files(g, &want.preset, want.smooth) { "ok" => { now.preset = want.preset; now.smooth = want.smooth } e => result = e }
     }
     if per_app(g, LAYERS, want.fso, now.fso, &mut now.old_fso) { now.fso = want.fso } else { result = "failed" }
-    if per_app(g, GPU, want.gpu, now.gpu, &mut now.old_gpu) { now.gpu = want.gpu } else { result = "failed" }
+    if per_app(g, GPU, want.gpu, now.gpu && (!want.gpu || gpu_set(g)), &mut now.old_gpu) { now.gpu = want.gpu } else { result = "failed" }
     if (&now.preset, now.smooth, now.priority, now.fso, now.gpu) != (&before.preset, before.smooth, before.priority, before.fso, before.gpu)
         || want.priority != before.priority || want.args != before.args { now.after = None } // measured with other settings
     now.auto = want.auto;
@@ -340,7 +360,10 @@ pub fn apply(id: u32, want: store::GameOpts) -> &'static str {
 }
 /// Puts every changed game back. False if one of them could not be restored.
 pub fn reset_all() -> bool {
-    let ids: Vec<u32> = store::lock().games.iter().filter(|g| g.1.touched()).map(|g| *g.0).collect();
+    let ids: Vec<u32> = {
+        let here = steam::known();
+        store::lock().games.iter().filter(|g| g.1.touched() && here.iter().any(|h| h.id == *g.0)).map(|g| *g.0).collect() // removed games have nothing to undo
+    };
     ids.into_iter().fold(true, |ok, id| reset(id) == "ok" && ok)
 }
 pub fn reset(id: u32) -> &'static str {
@@ -359,7 +382,7 @@ pub fn plan(id: u32) -> Vec<Step> {
     // A game outside the list may have a protection nobody told us about, so its process is left alone.
     // Small 2D games never wait for the processor, so changing their priority would only be noise.
     if g.kind != "l" && !g.kind.is_empty() { v.push(Step { id: "priority", done: o.priority, blocked: g.guard }) }
-    if exe(g).is_some() { v.push(step("gpu", o.gpu)) }
+    if exe(g).is_some() { v.push(step("gpu", o.gpu && gpu_set(g))) }
     if let Some(done) = is_smooth(&configs(g)) { v.push(step("smooth", done)) }
     v.push(step("dvr", crate::tweaks::is_on_id("dvr")));
     v.push(step("gamemode", crate::tweaks::is_on_id("gamemode")));
@@ -478,7 +501,7 @@ mod tests {
     fn rules() {
         let a = |old, rule| aim(old, rule, 200);
         assert_eq!(a("60.000000", "^hz").as_deref(), Some("200.000000"));
-        assert!(a("0.000000", "^hz").is_none() && a("240", "^hz").is_none() && a("0", "0").is_none() && a("true", "=True").is_none());
+        assert!(a("190", "^hz").is_none() && a("0.000000", "^hz").is_none() && a("240", "^hz").is_none() && a("0", "0").is_none() && a("true", "=True").is_none());
         assert_eq!((a("0", "^1").as_deref(), a("2", "^1"), a("HIGH", "Medium").as_deref()), (Some("1"), None, Some("Medium")));
         assert_eq!(patch("  Vsync 1\n  MaxFps \"60\"\n  Curve X \"{1}\" {\n", None, &[("Vsync", "=0"), ("MaxFps", "^hz"), ("Curve", "=0")], 200), ("  Vsync 0\n  MaxFps \"200\"\n  Curve X \"{1}\" {\n".into(), 2));
     }
@@ -515,6 +538,21 @@ mod tests {
         assert!(restore(id, &[]));
         assert_eq!(fs::read_to_string(&f).unwrap(), "a");
         assert!(!backup_dir(id).exists());
+        // Write-protected files are changed and stay protected. A file that is gone does not block the reset.
+        let mut p = fs::metadata(&f).unwrap().permissions();
+        p.set_readonly(true);
+        fs::set_permissions(&f, p.clone()).unwrap();
+        put(&f, b"c").unwrap();
+        assert!(fs::read_to_string(&f).unwrap() == "c" && fs::metadata(&f).unwrap().permissions().readonly());
+        assert!(back_up(id, 0, &f));
+        p.set_readonly(false);
+        fs::set_permissions(&f, p).unwrap();
         fs::remove_file(f).unwrap();
+        assert!(restore(id, &[]) && !backup_dir(id).exists());
+    }
+    #[test]
+    fn game_programs() {
+        assert!(["CrashBandicootNSaneTrilogy.exe", "cs2.exe", "FortniteClient-Win64-Shipping.exe"].iter().all(|n| is_game_exe(n)));
+        assert!(["UnityCrashHandler64.exe", "CrashReportClient.exe", "crashpad_handler.exe", "unins000.exe", "notes.txt"].iter().all(|n| !is_game_exe(n)));
     }
 }

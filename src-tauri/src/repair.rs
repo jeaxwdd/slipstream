@@ -116,6 +116,7 @@ fn step(id: &str) -> bool {
             let _ = fs::remove_dir_all(&old);
             let ok = !now.exists() || fs::rename(&now, &old).is_ok();
             for s in ["bits", "wuauserv"] { run("net", &["start", s]); }
+            if ok { let _ = fs::remove_dir_all(&old); } // what is still in use goes with the next run
             ok
         }
         "audio" => run("powershell", &["-NoProfile", "-Command", "$ErrorActionPreference='Stop'; Restart-Service AudioEndpointBuilder -Force; Start-Service Audiosrv"]),

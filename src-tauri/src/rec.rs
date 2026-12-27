@@ -13,10 +13,9 @@ fn pref(key: &str) -> Option<Value> { store::lock().prefs.get("rec")?.get(key).c
 fn num(key: &str, default: u64) -> u32 { pref(key).and_then(|v| v.as_u64()).unwrap_or(default) as u32 }
 fn text(key: &str, default: &str) -> String { pref(key).and_then(|v| v.as_str().map(String::from)).unwrap_or(default.into()) }
 fn yes(key: &str, default: bool) -> bool { pref(key).and_then(|v| v.as_bool()).unwrap_or(default) }
-/// Recordings and instant replay have their own picture settings.
-fn config(recording: bool) -> Config {
-    let [fps, height, quality] = if recording { ["fps", "height", "quality"] } else { ["r_fps", "r_height", "r_quality"] };
-    Config { fps: num(fps, 60).clamp(24, 240), height: num(height, 0), quality: text(quality, "mid"), cursor: yes("cursor", true), monitor: num("monitor", 0) }
+/// One recorder serves recordings and instant replay, so starting a recording never forgets the last seconds.
+fn config() -> Config {
+    Config { fps: num("fps", 60).clamp(24, 240), height: num("height", 0), quality: text("quality", "mid"), cursor: yes("cursor", true), monitor: num("monitor", 0) }
 }
 pub fn keys() -> [String; 3] { [text("key_clip", "Alt+F8"), text("key_rec", "Alt+F7"), text("key_shot", "Alt+F6")] }
 fn seconds() -> u32 { num("seconds", 30).clamp(5, 300) }
@@ -24,14 +23,15 @@ fn seconds() -> u32 { num("seconds", 30).clamp(5, 300) }
 /// Where clips go: the chosen folder, else Videos, else the app's own folder. The last one matters when
 /// Windows' ransomware protection keeps unknown programs out of Videos.
 pub fn folder() -> PathBuf {
-    static LAST: Mutex<Option<(String, PathBuf)>> = Mutex::new(None);
+    static LAST: Mutex<Option<(String, PathBuf, Instant)>> = Mutex::new(None);
     let chosen = text("folder", "");
     let mut last = LAST.lock().unwrap();
-    if let Some((c, d)) = last.as_ref() { if *c == chosen && d.is_dir() { return d.clone() } }
+    // Another place is only used for a while: an unplugged drive may be back.
+    if let Some((c, d, t)) = last.as_ref() { if *c == chosen && d.is_dir() && (c.is_empty() || *d == Path::new(c) || t.elapsed() < Duration::from_secs(20)) { return d.clone() } }
     let local = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join(r"Slipstream\Clips");
     let wanted = if chosen.is_empty() { videos() } else { PathBuf::from(&chosen) };
     let d = [wanted, videos()].into_iter().find(|d| writable(d)).unwrap_or_else(|| { let _ = fs::create_dir_all(&local); local });
-    *last = Some((chosen, d.clone()));
+    *last = Some((chosen, d.clone(), Instant::now()));
     d
 }
 pub fn writable(d: &Path) -> bool {
@@ -85,6 +85,8 @@ fn grab(c: &Config, path: Route) -> String {
         Route::Cpu => format!(",hwdownload,format=bgra,scale={w}:{h}:flags=bilinear:out_color_matrix=bt709:out_range=tv,format=nv12,{HD}"),
     } + "[v]"
 }
+/// No graphics card can encode here, so recording costs the processor a lot.
+static SOFTWARE: AtomicBool = AtomicBool::new(false);
 /// Finds the first encoder that really works on this PC by recording a moment with each. The result is remembered.
 fn encoder(c: &Config) -> Option<Encoder> {
     static FOUND: Mutex<Vec<((u32, bool), Encoder)>> = Mutex::new(vec![]);
@@ -98,12 +100,13 @@ fn encoder(c: &Config) -> Option<Encoder> {
         ffmpeg().args(["-filter_complex", &grab(c, e.1), "-map", "[v]", "-fps_mode", "cfr"]).args(encoder_args(e.0, 8_000_000)).args(["-frames:v", "8", "-f", "null", "-"])
             .status().is_ok_and(|s| s.success())
     })?;
+    SOFTWARE.store(e.0 == "h264_mf", Relaxed);
     found.push((key, e));
     Some(e)
 }
 /// Encoder for finished clips, where frames come from memory.
 pub fn file_encoder() -> &'static str {
-    let c = Config { height: 720, ..config(true) };
+    let c = Config { height: 720, ..config() };
     encoder(&c).map_or("h264_mf", |e| e.0)
 }
 pub fn encoder_args(name: &str, bitrate: u64) -> Vec<String> {
@@ -119,13 +122,15 @@ pub fn encoder_args(name: &str, bitrate: u64) -> Vec<String> {
     v
 }
 pub fn bitrate(w: u32, h: u32, fps: u32, quality: &str) -> u64 {
-    let per_pixel = match quality { "low" => 0.06, "high" => 0.17, _ => 0.1 };
+    let per_pixel = match quality { "low" => 0.04, "high" => 0.11, _ => 0.065 };
     ((w * h) as f64 * fps as f64 * per_pixel) as u64
 }
 
 #[derive(Default)]
 struct Shared {
-    ring: VecDeque<(Instant, Arc<[u8]>)>,
+    /// When a piece arrived, which run of the recorder made it, and the piece.
+    ring: VecDeque<(Instant, u32, Arc<[u8]>)>,
+    run: u32,
     file: Option<File>,
     parts: Vec<PathBuf>,
     recording: Option<Instant>,
@@ -160,15 +165,17 @@ impl Engine {
         let stop = Arc::new(AtomicBool::new(false));
         audio::stream(false, stop.clone(), child.stdin.take()?);
         let mut out = child.stdout.take()?;
+        let run = with!(s => { s.run += 1; s.run });
         std::thread::spawn(move || {
             let mut buf = vec![0u8; 1 << 17];
             while let Ok(n) = out.read(&mut buf) {
                 if n == 0 { break }
                 let keep = Duration::from_secs(seconds() as u64 + 2);
                 with!(s => {
+                    if s.run != run { break } // the tail of an older run
                     s.live = true;
                     if let Some(f) = &mut s.file { if f.write_all(&buf[..n]).is_err() { s.error = Some("disk"); s.file = None } }
-                    s.ring.push_back((Instant::now(), buf[..n].into()));
+                    s.ring.push_back((Instant::now(), run, buf[..n].into()));
                     while s.ring.front().is_some_and(|c| c.0.elapsed() > keep) { s.ring.pop_front(); }
                 });
             }
@@ -187,36 +194,40 @@ impl Engine {
 }
 
 fn replay_wanted() -> bool {
-    match text("replay", "game").as_str() { "always" => true, "game" => boost::running().is_some(), _ => false }
+    match text("replay", "always").as_str() { "always" => !SOFTWARE.load(Relaxed) || boost::running().is_some(), "game" => boost::running().is_some(), _ => false }
 }
 /// Keeps the recorder in the state the settings and buttons ask for, and restarts it if the screen mode changes.
 pub fn supervise() {
     recover();
     let (mut engine, mut failures): (Option<Engine>, Vec<Instant>) = (None, vec![]);
+    let mut shape = None; // picture settings and size of what waits in memory
     loop {
         std::thread::sleep(Duration::from_millis(120));
         audio::want(audio::Want { sound: yes("sound", true), mic: yes("mic", false), volume: [num("vol_sound", 100).min(200), num("vol_mic", 100).min(200)], mic_id: text("mic_id", "") });
         let (recording, started, stopping, live) = with!(s => (s.recording.is_some(), !s.parts.is_empty(), s.stopping, s.live));
         if stopping { continue }
         let want = recording || replay_wanted();
-        let c = config(recording);
+        let c = config();
         let ended = engine.as_mut().is_some_and(|e| !matches!(e.child.try_wait(), Ok(None)));
         let changed = !(recording && started) && engine.as_ref().is_some_and(|e| e.config != c);
         if engine.is_some() && (!want || ended || changed) {
             engine.take().unwrap().end();
-            with!(s => { s.ring.clear(); s.live = false; });
+            // After a restart with the same picture the older seconds still fit in front of the new ones.
+            with!(s => { s.live = false; if !want { s.ring.clear() } });
             if ended { failures.push(Instant::now()) }
         }
-        if recording && !started && live && engine.is_some() { new_part() }
+        if recording && !started && live && engine.is_some() { new_part(true) }
         failures.retain(|t| t.elapsed() < Duration::from_secs(20));
         if want && engine.is_none() {
             if failures.len() >= 4 {
-                with!(s => s.error = Some(if program().exists() { "capture" } else { "missing" }));
+                with!(s => { s.ring.clear(); s.error = Some(if program().exists() { "capture" } else { "missing" }) });
                 if recording { stop() }
                 std::thread::sleep(Duration::from_secs(5));
                 continue;
             }
-            if recording { new_part() }
+            let now = Some((c.clone(), size(&c)));
+            if shape != now { with!(s => s.ring.clear()); shape = now }
+            if recording { new_part(false) }
             engine = Engine::start(c);
             match &engine { Some(_) => with!(s => if s.error == Some("capture") { s.error = None }), None => failures.push(Instant::now()) }
         }
@@ -224,10 +235,15 @@ pub fn supervise() {
     }
 }
 
-fn new_part() {
+/// `running` means the recorder is in the middle of its work. The last moment from memory goes first then, because the
+/// video can only begin at one of the complete pictures that come once a second.
+fn new_part(running: bool) {
     let p = folder().join(format!("~{}-{}.ts", sys::stamp(), with!(s => s.parts.len())));
-    let f = File::create(&p).ok();
-    with!(s => { if f.is_none() { s.error = Some("disk") } s.file = f; s.parts.push(p); });
+    let mut f = File::create(&p).ok();
+    with!(s => {
+        if running { if let Some(f) = &mut f { for c in s.ring.iter().filter(|c| c.1 == s.run && c.0.elapsed() < Duration::from_millis(1200)) { let _ = f.write_all(&c.2); } } }
+        if f.is_none() { s.error = Some("disk") } s.file = f; s.parts.push(p);
+    });
 }
 pub fn start() {
     if with!(s => s.recording.is_some() || s.stopping) { return }
@@ -290,6 +306,12 @@ fn recover() {
 
 /// Saves the last seconds. They wait in memory, so nothing is written to the disk until now.
 pub fn clip() -> bool {
+    static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+    {
+        let mut last = LAST.lock().unwrap();
+        if last.is_some_and(|t| t.elapsed() < Duration::from_secs(2)) { return true } // a double press is one clip
+        *last = Some(Instant::now());
+    }
     let from = Duration::from_secs(seconds() as u64 + 1);
     // Shares the pieces instead of copying them, so saving needs no extra memory and the recorder never waits.
     let (data, age) = with!(s => {
@@ -297,27 +319,33 @@ pub fn clip() -> bool {
         let age = v.first().map_or(0, |c| c.0.elapsed().as_secs());
         (v, age)
     });
-    if data.iter().map(|c| c.1.len()).sum::<usize>() < 10_000 {
+    if data.iter().map(|c| c.2.len()).sum::<usize>() < 10_000 {
         with!(s => s.error = Some("empty"));
         notice::show(Kind::Bad, "empty", "Instant replay is off", "", "Slipstream");
         return false
     }
-    let part = folder().join(format!("~clip-{}.ts", sys::stamp()));
-    if File::create(&part).and_then(|mut f| data.iter().try_for_each(|c| f.write_all(&c.1))).is_err() {
-        let _ = fs::remove_file(&part);
+    // The clock starts again in every run of the recorder, so each one gets its own part.
+    let (stamp, mut parts) = (sys::stamp(), vec![]);
+    let ok = data.chunk_by(|a, b| a.1 == b.1).try_for_each(|run| {
+        let part = folder().join(format!("~clip-{stamp}-{}.ts", parts.len()));
+        parts.push(part.clone());
+        File::create(&part).and_then(|mut f| run.iter().try_for_each(|c| f.write_all(&c.2)))
+    });
+    if ok.is_err() {
+        for p in parts { let _ = fs::remove_file(p); }
         with!(s => s.error = Some("disk"));
         report(false, "", "", "");
         return false
     }
     drop(data);
     with!(s => { s.error = None; s.saving += 1; });
-    let ok = finish(&[part], &title());
+    let ok = finish(&parts, &title());
     report(ok, "clip", "Last {n} seconds saved", &age.min(seconds() as u64).to_string());
     ok
 }
 pub fn screenshot() -> bool {
     let out = free_name(&format!("{} {}", title(), sys::stamp()), "png");
-    let c = Config { fps: 30, cursor: false, height: 0, ..config(true) };
+    let c = Config { fps: 30, cursor: false, height: 0, ..config() };
     let f = grab(&c, Route::Rgb).replace("[v]", ",format=rgb24[v]");
     let ok = ffmpeg().args(["-filter_complex", &f, "-map", "[v]", "-frames:v", "1"]).arg(&out).status().is_ok_and(|s| s.success());
     with!(s => if ok { s.saved = out.file_name().map(|n| n.to_string_lossy().into()) } else { s.error = Some("capture") });
@@ -326,11 +354,12 @@ pub fn screenshot() -> bool {
 }
 
 #[derive(Serialize)]
-pub struct State { recording: Option<u64>, live: bool, replay: bool, seconds: u32, saving: bool, error: Option<&'static str>, saved: Option<String>, busy_keys: Vec<String>, folder: String, mb: usize }
+pub struct State { recording: Option<u64>, live: bool, replay: bool, seconds: u32, saving: bool, error: Option<&'static str>, saved: Option<String>, busy_keys: Vec<String>, folder: String, /// Seconds waiting in memory.
+    held: u64 }
 pub fn state() -> State {
     let (replay, folder) = (replay_wanted(), folder().to_string_lossy().into());
     with!(s => State { recording: s.recording.map(|t| t.elapsed().as_secs()), live: s.live, replay, seconds: seconds(), saving: s.saving > 0,
-        error: s.error.take(), saved: s.saved.take(), busy_keys: crate::hotkey::busy(), folder, mb: s.ring.iter().map(|c| c.1.len()).sum::<usize>() >> 20 })
+        error: s.error.take(), saved: s.saved.take(), busy_keys: crate::hotkey::busy(), folder, held: s.ring.front().map_or(0, |c| c.0.elapsed().as_secs()).min(seconds() as u64) })
 }
 pub fn is_recording() -> bool { with!(s => s.recording.is_some()) }
 /// Called when the app quits: closes a running recording properly instead of losing it.

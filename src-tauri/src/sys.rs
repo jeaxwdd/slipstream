@@ -80,6 +80,15 @@ fn with_process<T>(pid: u32, access: u32, f: impl FnOnce(HANDLE) -> T) -> Option
     }
 }
 
+/// When a process started. Windows reuses the numbers of closed ones, so both together name a process.
+pub fn started(pid: u32) -> Option<u64> {
+    with_process(pid, PROCESS_QUERY_LIMITED_INFORMATION, |h| unsafe {
+        let mut t: [FILETIME; 4] = std::mem::zeroed();
+        let [a, b, c, d] = &mut t;
+        (GetProcessTimes(h, a, b, c, d) != 0).then(|| (t[0].dwHighDateTime as u64) << 32 | t[0].dwLowDateTime as u64)
+    })?
+}
+
 pub fn process_path(pid: u32) -> Option<String> {
     with_process(pid, PROCESS_QUERY_LIMITED_INFORMATION, |h| unsafe {
         let mut b = [0u16; 1024];
@@ -180,6 +189,8 @@ pub fn foreground_pid() -> u32 {
 
 // Power plans travel as u128 so they can be saved as plain text.
 pub const HIGH_PERFORMANCE: u128 = 0x8c5e7fda_e8bf_4a96_9a85_a6e23a8c635c;
+/// "Ultimate Performance", hidden by default but switched on by many players.
+pub const ULTIMATE: u128 = 0xe9a42b02_d5df_448d_aa00_03f14749eb61;
 pub fn power_plan() -> Option<u128> {
     unsafe {
         let mut g = null_mut();

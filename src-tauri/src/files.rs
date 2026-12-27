@@ -31,7 +31,7 @@ static INDEX: Mutex<Option<Arc<Index>>> = Mutex::new(None);
 #[derive(Serialize)]
 pub struct Hit { name: String, folder: String, size: u64, dir: bool }
 #[derive(Serialize)]
-pub struct State { count: u64, done: bool }
+pub struct State { count: u64, done: bool, compared: u32 }
 
 /// Lowercase, with the Turkish dotted and dotless i treated as one letter.
 fn fold(s: &str) -> String {
@@ -216,7 +216,7 @@ impl Index {
     }
 }
 pub fn state() -> State {
-    current().map_or(State { count: 0, done: false }, |i| State { count: i.count.load(Relaxed), done: i.done.load(Relaxed) })
+    current().map_or(State { count: 0, done: false, compared: 0 }, |i| State { compared: COMPARED.load(Relaxed), count: i.count.load(Relaxed), done: i.done.load(Relaxed) })
 }
 pub fn find(query: &str, kind: &str) -> Vec<Hit> { current().map_or(vec![], |i| i.find(query, kind)) }
 pub fn biggest() -> Vec<Hit> {
@@ -229,6 +229,8 @@ pub fn biggest() -> Vec<Hit> {
 
 #[derive(Serialize)]
 pub struct Copies { size: u64, paths: Vec<String> }
+/// Percentage of the comparison that is done.
+static COMPARED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 /// Identical files over 20 MB in the user's own folders. Every byte is compared, nothing is changed.
 pub fn copies() -> Vec<Copies> {
     let Some(ix) = current() else { return vec![] };
@@ -240,8 +242,13 @@ pub fn copies() -> Vec<Copies> {
         let low = p.to_lowercase();
         if !skip.iter().any(|s| low.contains(s)) { by_size.entry(h.size).or_default().push(p) }
     }
+    by_size.retain(|_, p| p.len() > 1);
+    let weigh = |size: u64, n: usize| size * (n as u64 - 1);
+    let (all, mut seen) = (by_size.iter().map(|(s, p)| weigh(*s, p.len())).sum::<u64>().max(1), 0);
     let mut out = vec![];
-    for (size, mut paths) in by_size.into_iter().rev().filter(|g| g.1.len() > 1) {
+    for (size, mut paths) in by_size.into_iter().rev() {
+        COMPARED.store((seen * 100 / all) as u32, Relaxed);
+        seen += weigh(size, paths.len());
         while let Some(first) = paths.pop() {
             let (mut same, rest): (Vec<_>, Vec<_>) = paths.into_iter().partition(|p| same_bytes(&first, p));
             paths = rest;

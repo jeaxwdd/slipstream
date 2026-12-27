@@ -65,7 +65,7 @@ fn unpack(v: u32) -> Option<[f32; 2]> { (v >> 16 > 0).then(|| [(v >> 16) as f32 
 
 pub fn pids(prefix: &str) -> Vec<u32> {
     sys::processes().into_iter()
-        .filter(|(p, n)| profile::is_game_exe(n) && sys::process_path(*p).is_some_and(|x| x.to_lowercase().starts_with(prefix)))
+        .filter(|(p, n)| (prefix.ends_with(".exe") || profile::is_game_exe(n)) && sys::process_path(*p).is_some_and(|x| x.to_lowercase().starts_with(prefix)))
         .map(|p| p.0).collect()
 }
 

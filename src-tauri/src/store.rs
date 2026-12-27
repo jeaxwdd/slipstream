@@ -46,6 +46,8 @@ pub struct Store {
     pub undo: BTreeMap<String, Vec<Option<u32>>>,
     /// Power plan to return to. Still set at launch means the last run ended while boosted.
     pub plan: Option<String>,
+    /// Programs that run slower, with the time they started. Still set at launch means the same.
+    pub slowed: Vec<(u32, u64)>,
     /// Adapter whose DNS server was switched, and the servers typed in there before.
     pub dns: Option<(String, String)>,
 }
@@ -86,6 +88,14 @@ fn chosen_language(dir: &Path, s: &mut Store) {
     if !s.prefs.is_object() { s.prefs = Value::Object(Default::default()) }
     s.prefs["lang"] = lang.trim().into(); // the page checks that it knows it
 }
+/// Up to 1.2.0 the last seconds were only kept while a known game ran, and had picture settings of their own.
+fn newer_recorder(s: &mut Store) {
+    let Some(r) = s.prefs.get_mut("rec").and_then(Value::as_object_mut) else { return };
+    if r.contains_key("v") { return }
+    r.insert("v".into(), 2.into());
+    if r.get("replay").and_then(Value::as_str) == Some("game") { r.insert("replay".into(), "always".into()); }
+    for k in ["r_fps", "r_height", "r_quality"] { r.remove(k); }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -104,12 +114,19 @@ mod tests {
         s.prefs["lang"] = "tr".into();
         chosen_language(&d, &mut s);
         assert_eq!(s.prefs["lang"], "tr");
+        s.prefs["rec"] = serde_json::json!({ "replay": "game", "r_fps": 30, "fps": 60 });
+        newer_recorder(&mut s);
+        assert_eq!(s.prefs["rec"], serde_json::json!({ "replay": "always", "fps": 60, "v": 2 }));
+        s.prefs["rec"]["replay"] = "game".into();
+        newer_recorder(&mut s);
+        assert_eq!(s.prefs["rec"]["replay"], "game");
         fs::remove_dir_all(d).unwrap();
     }
 }
 static STORE: LazyLock<Mutex<Store>> = LazyLock::new(|| {
     let mut s = load(&dir());
     chosen_language(&dir(), &mut s);
+    newer_recorder(&mut s);
     Mutex::new(s)
 });
 pub fn lock() -> MutexGuard<'static, Store> { STORE.lock().unwrap_or_else(|e| e.into_inner()) }

@@ -87,7 +87,7 @@ fn prefs_set(prefs: serde_json::Value) -> bool {
     start == now || tweaks::set_autostart(now)
 }
 #[tauri::command(async)]
-fn boost_set(on: bool) { if on { boost::on(false) } else { boost::off() } }
+fn boost_set(on: bool) { if on { boost::on() } else { boost::off() } }
 #[tauri::command(async)]
 fn boost_step(id: &str) -> Option<u64> { boost::step(id) }
 #[tauri::command(async)]
@@ -325,7 +325,7 @@ fn main() {
     let has = |x: &str| args.iter().any(|a| a == x);
     // Used by the uninstaller. "--goodbye" only removes what would keep acting without the app.
     if has("--goodbye") || has("--restore") {
-        boost::restore_plan();
+        boost::restore();
         tweaks::set_autostart(false);
         std::process::exit(if has("--restore") { let games = profile::reset_all(); let (windows, dns) = (tweaks::restore_all(), net::dns_set("back")); !(windows && games && dns) as i32 } else { 0 });
     }
@@ -353,7 +353,7 @@ fn main() {
         })
         .setup(move |app| {
             if quit { std::process::exit(0) } // no other copy was running
-            boost::restore_plan();
+            boost::restore();
             // The program may have moved since the entry was written.
             if store::lock().flag("start") { tweaks::set_autostart(true); }
             std::thread::spawn(boost::watch);

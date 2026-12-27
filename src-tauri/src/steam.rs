@@ -114,6 +114,7 @@ fn scan() -> Vec<Game> {
             if let (Some(id), Some(name)) = (id, name) {
                 if !TOOLS.contains(&id) && out.iter().all(|g| g.id != id) {
                     let dir = Path::new(&lib).join(r"steamapps\common").join(dir);
+                    if !dir.is_dir() { continue } // queued in Steam, not on the disk yet
                     let guard = guard(id, &dir, 2);
                     out.push(Game { id, name, dir: dir.to_string_lossy().into_owned(), guard, exe: None, kind: "", launch: None, opts: GameOpts::default() })
                 }

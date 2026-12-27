@@ -27,7 +27,7 @@ function icon(name) {
 const LANGS = { en: 'English', 'zh-CN': '简体中文', hi: 'हिन्दी', es: 'Español', ar: 'العربية', fr: 'Français', bn: 'বাংলা', pt: 'Português', ru: 'Русский', ur: 'اردو', id: 'Bahasa Indonesia', de: 'Deutsch', ja: '日本語', mr: 'मराठी', te: 'తెలుగు', tr: 'Türkçe', ta: 'தமிழ்', 'zh-TW': '繁體中文', vi: 'Tiếng Việt', fil: 'Filipino', ko: '한국어', fa: 'فارسی', ha: 'Hausa', sw: 'Kiswahili', jv: 'Basa Jawa', it: 'Italiano', pa: 'ਪੰਜਾਬੀ', gu: 'ગુજરાતી', th: 'ไทย', kn: 'ಕನ್ನಡ', am: 'አማርኛ', pl: 'Polski', uk: 'Українська', ml: 'മലയാളം', my: 'မြန်မာ', uz: 'Oʻzbekcha', ro: 'Română', nl: 'Nederlands', ms: 'Bahasa Melayu', az: 'Azərbaycanca' };
 const RTL = ['ar', 'ur', 'fa'];
 
-const REC = { replay: 'game', seconds: 30, r_fps: 60, r_height: 0, r_quality: 'mid', fps: 60, height: 0, quality: 'mid', notice: true, tick: true, sound: true, vol_sound: 100, mic: false, vol_mic: 100, mic_id: '', cursor: true, monitor: 0, key_clip: 'Alt+F8', key_rec: 'Alt+F7', key_shot: 'Alt+F6' };
+const REC = { v: 2, replay: 'always', seconds: 30, fps: 60, height: 0, quality: 'mid', notice: true, tick: true, sound: true, vol_sound: 100, mic: false, vol_mic: 100, mic_id: '', cursor: true, monitor: 0, key_clip: 'Alt+F8', key_rec: 'Alt+F7', key_shot: 'Alt+F6' };
 const prefs = { lang: '', theme: 'slipstream', away: true, updates: true, steamclose: true, scale: 100, motion: true, counter: false, corner: 'tl', auto: true, power: true, lower: true, trim: true, ram: false, ram_at: 85, crash: true, start: false, tray: true, fav: [], hidden: [], ...await call('prefs_get').catch(() => null) };
 prefs.rec = { ...REC, ...prefs.rec };
 if (!LANGS[prefs.lang]) {
@@ -47,12 +47,15 @@ function look() {
   d.style.fontSize = prefs.scale * .16 + 'px';
   d.lang = prefs.lang; d.dir = RTL.includes(prefs.lang) ? 'rtl' : 'ltr';
 }
+// Saved one after another, so an older value never lands on top of a newer one. Resolves when the core knows it.
+let saving = Promise.resolve();
 async function setPref(k, v) {
   prefs[k] = v;
-  call('prefs_set', { prefs }).then(ok => ok || toast(t('failed')), () => {});
+  const mine = saving = saving.then(() => call('prefs_set', { prefs })).then(ok => ok || toast(t('failed')), () => {});
   if (k === 'lang') await loadLang();
   look();
   if (k === 'lang') { chrome(); render(); }
+  await mine;
 }
 async function loadLang() {
   // Languages without a file yet fall back to English.
@@ -123,11 +126,33 @@ function decode(el) {
   });
 }
 const say = (el, text) => { if (el.dataset.v !== text) { const first = el.dataset.v == null; el.dataset.v = text; el.run = (el.run || 0) + 1; el.textContent = text; if (!first) decode(el); } };
+// The four signs of every message: done, look at this, did not work, still working.
+const sign = kind => h('span.sign', { 'aria-hidden': 'true' }, { good: () => icon('check'), bad: () => icon('close'), run: () => h('i.spin') }[kind]?.() ?? '!');
+const SAD = ['failed', 'open_fail', 'refused', 'close_first', 'no_config', 'no_frames', 'up_failed', 'up_offline', 'rec_disk', 'rec_capture', 'rec_empty', 'rec_save', 'rec_missing', 'rec_pick_bad', 'rename_fail', 'point_fail', 'fix_part', 'key_need', 'key_used', 'pick_first', 'keep_one'];
 let toastTimer;
-function toast(text) {
-  note(text);
-  $('#toast').textContent = text; $('#toast').classList.add('show');
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => $('#toast').classList.remove('show'), 2600);
+function toast(text, kind = SAD.some(k => t(k) === text) ? 'bad' : 'good') {
+  if (kind !== 'run') note(text);
+  const el = $('#toast');
+  el.dataset.kind = kind; el.replaceChildren(sign(kind), h('b', null, text));
+  if (el.matches(':popover-open')) el.hidePopover();
+  el.showPopover(); // the newest thing on the page, so an open dialog cannot cover it
+  fast(el, { opacity: [0, 1], transform: ['translateY(2.5rem) scale(.96)', 'none'] }, { duration: 380 });
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { const out = fast(el, { opacity: [1, 0], transform: ['none', 'translateY(1rem)'] }, { duration: 220 }); if (out) out.onfinish = () => el.hidePopover(); else el.hidePopover(); }, kind === 'good' ? 4500 : 7000);
+}
+// The outcome of a tool, big and in one place. `tell('run', …)` while it works, then what came out.
+function result() {
+  const el = h('div.result', { role: 'status', hidden: true });
+  el.tell = (kind, title, detail) => {
+    const was = el.dataset.kind + el.querySelector('b')?.textContent, text = h('span', null, h('b', null, title), detail && h('small', null, detail));
+    el.hidden = !title; el.dataset.kind = kind;
+    if (kind === 'run' && el.querySelector('.spin')) return el.lastChild.replaceWith(text); // the wheel keeps turning
+    el.replaceChildren(sign(kind), text);
+    if (kind === 'run' || was === kind + title) return;
+    fast(el, { transform: ['scale(.97)', 'scale(1.015)', 'none'], opacity: [.3, 1, 1] }, { duration: 420 });
+    fast(el.firstChild, { transform: ['scale(0) rotate(-50deg)', 'scale(1.25)', 'none'] }, { duration: 520 });
+    if (el.isConnected) el.scrollIntoView({ block: 'nearest', behavior: prefs.motion ? 'smooth' : 'auto' });
+  };
+  return el;
 }
 
 const artCache = {};
@@ -265,7 +290,7 @@ async function tuneAll() {
     const ok = !shared.length || await call('tweaks_set', { ids: shared, on: true }).catch(() => false);
     await loadGames(); if (page === 'games') render();
     act.disabled = false; act.onclick = () => $('#sheet').close(); act.lastChild.textContent = t('tune_done');
-    toast(ok ? t('tuned_all', { n: fmt(good) }) : t('tuned_part', { n: fmt(good) }));
+    toast(ok ? t('tuned_all', { n: fmt(good) }) : t('tuned_part', { n: fmt(good) }), ok && good ? 'good' : 'warn');
   }
 }
 
@@ -328,7 +353,7 @@ async function whileIndexing(el, f) {
 const tools = {
   ram() {
     const big = h('div.ram.num', null, h('b', { dir: 'ltr' }), h('span')), bar = h('div.cells.wide', { 'aria-hidden': 'true' }, Array.from({ length: 48 }, () => h('i')));
-    const list = h('div.files'), out = h('h2', { role: 'status' }, '\u00a0');
+    const list = h('div.files'), out = result();
     const refresh = async () => {
       stat = await call('status').catch(() => stat);
       roll(big.firstChild, stat.used / 2 ** 30, v => `${fmt(v, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} / ${bytes(stat.total)}`);
@@ -339,34 +364,34 @@ const tools = {
     };
     const go = deep => async () => {
       for (const b of buttons) b.disabled = true;
-      out.textContent = t('ram_run'); bar.classList.add('busy');
+      out.tell('run', t('ram_run')); bar.classList.add('busy');
       const n = await call('ram_clean', { deep }).catch(() => null);
       await refresh();
       bar.classList.remove('busy');
-      out.textContent = n == null ? t('refused') : n > 2 ** 20 ? t('ram_done', { n: bytes(n) }) : t('ram_clear');
+      if (n == null) out.tell('bad', t('refused')); else { const big = n > 2 ** 20 ? t('ram_done', { n: bytes(n) }) : t('ram_clear'); out.tell('good', big); note(big); }
       for (const b of buttons) b.disabled = false;
     };
     const buttons = [btn(t('ram_go'), 'bolt', go(false), '.main'), btn(t('ram_deep'), 'disk', go(true))];
     refresh();
     (async () => { do { await new Promise(r => setTimeout(r, 4000)); if (list.isConnected && !document.hidden && !buttons[0].disabled) await refresh(); } while (list.isConnected); })();
-    return [big, bar, h('div.lead', null, ...buttons, out), h('p', null, t('ram_d')), h('section.group', null, h('h2', null, t('ram_top')), list)];
+    return [big, bar, h('div.lead', null, ...buttons), out, h('p', null, t('ram_d')), h('section.group', null, h('h2', null, t('ram_top')), list)];
   },
   find() {
     const list = h('div.files', { 'aria-live': 'polite' }), info = h('p.num.info'), beam = h('div.sweep', { 'aria-hidden': 'true' });
-    let turn = 0, seen = '';
+    let turn = 0, seen = '', whole = false;
     const search = async () => {
       const mine = ++turn, q = query;
       const hits = q.trim() ? await call('files_find', { query: q, kind }).catch(() => []) : [];
       if (mine !== turn) return; // a newer search has started
-      const now = JSON.stringify([q, hits]);
+      const now = JSON.stringify([q, hits, whole]);
       if (now === seen) return;
       seen = now;
       list.replaceChildren(...hits.map(f => fileRow(f, q)));
-      if (q.trim() && !hits.length) list.append(h('p', null, t('find_none')));
+      if (q.trim() && !hits.length) list.append(h('p.empty', null, t(whole ? 'find_none' : 'find_wait')));
     };
     whileIndexing({ get isConnected() { return list.isConnected || !turn; } }, async st => {
       info.textContent = t(st.done ? 'ready_n' : 'scanning', { n: fmt(st.count) });
-      beam.classList.toggle('on', !st.done);
+      beam.classList.toggle('on', !st.done); whole = st.done;
       await search();
     });
     const input = h('input', { type: 'search', value: query, placeholder: t('find_ph'), 'aria-label': t('find'), spellcheck: false, autofocus: true, oninput: e => { query = e.target.value; search(); } });
@@ -387,9 +412,9 @@ const tools = {
   link() {
     const bars = h('div.pings', { 'aria-hidden': 'true' }, Array.from({ length: 20 }, () => h('i')));
     const val = k => h('div.gauge', null, h('span', null, t(k)), h('b', { dir: 'ltr' }, '–'));
-    const [ms, jit, loss] = ['ping', 'jitter', 'loss'].map(val), verdict = h('h2', { role: 'status' }, '\u00a0');
+    const [ms, jit, loss] = ['ping', 'jitter', 'loss'].map(val), verdict = result();
     const run = btn(t('link_go'), 'pulse', async () => {
-      run.disabled = true; verdict.textContent = t('link_run');
+      run.disabled = true; verdict.tell('run', t('link_run'));
       for (const b of bars.children) { b.style.height = ''; b.className = ''; }
       const got = [];
       let avg = 0, j = 0, lost = 0;
@@ -408,22 +433,22 @@ const tools = {
         loss.lastChild.textContent = fmt(lost, { style: 'percent' });
         await new Promise(r => setTimeout(r, 180));
       }
-      verdict.textContent = t(lost === 1 ? 'link_none' : avg <= 50 && j <= 10 && !lost ? 'link_good' : avg <= 100 && lost <= .05 ? 'link_ok' : 'link_bad');
+      verdict.tell(...(lost === 1 ? ['bad', t('link_none')] : avg <= 50 && j <= 10 && !lost ? ['good', t('link_good')] : avg <= 100 && lost <= .05 ? ['warn', t('link_ok')] : ['bad', t('link_bad')]));
       run.disabled = false;
     }, '.main');
-    return [h('div.lead', null, h('p', null, t('link_d')), run), bars, h('div.gauges.num', null, ms, jit, loss), verdict];
+    return [h('div.lead', null, h('p', null, t('link_d')), run), verdict, bars, h('div.gauges.num', null, ms, jit, loss)];
   },
   check() {
-    const body = h('div'), all = h('div.files');
+    const body = result(), all = h('div.files');
     const load = async () => {
-      report = null;
+      report = null; body.tell('run', t('checking'));
       const r = await pc();
-      if (!r) return all.replaceChildren(h('p', null, t('failed')));
+      if (!r) return body.tell('bad', t('failed'));
       const bad = r.checks.filter(c => !c.good);
       const fix = { refresh: tryRefresh, check_gamemode: () => tweak('gamemode'), check_dvr: () => tweak('dvr'), runtime: () => call('open_page', { id: 'runtime' }) };
       const tweak = async id => { toast(t(await call('tweaks_set', { ids: [id], on: true }).catch(() => false) ? 'fixed' : 'failed')); load(); };
       const line = c => h('div.row.check' + (c.good ? '.ok' : '.bad'), null, h('i.light'), h('span', null, h('b', null, t('c_' + c.id + (c.good ? '' : '_bad'), { a: c.a, b: c.b })), !c.good && h('small', null, t('c_' + c.id + '_d', { a: c.a, b: c.b }))), !c.good && c.fix && btn(t('fix'), null, fix[c.id], '.main'));
-      body.replaceChildren(h('div.big', null, bad.length ? t('c_found', { n: fmt(bad.length) }) : t('c_none')));
+      body.tell(bad.length ? 'warn' : 'good', bad.length ? t('c_found', { n: fmt(bad.length) }) : t('c_none'));
       all.replaceChildren(...[...bad, ...r.checks.filter(c => c.good)].map(line),
         h('section.group', null, h('h2', null, t('specs')), h('dl.specs', null, [['processor', r.cpu], ['gpu_name', r.gpu], ['memory', r.ram], ['screen', r.screen], ['Windows', r.windows]].flatMap(([k, v]) => [h('dt', null, t(k)), h('dd', { dir: 'ltr' }, v)]))));
       deal(all.children);
@@ -442,32 +467,37 @@ const tools = {
     return [body, all];
   },
   health() {
-    const out = h('div.files'), title = h('div.big', null, t('scanning_logs'));
+    const out = h('div.files'), title = result(); title.tell('run', t('scanning_logs'));
     call('health_scan').catch(() => null).then(list => {
-      if (!list) { title.textContent = t('failed'); return; }
-      title.textContent = list.length ? t('h_found', { n: fmt(list.length) }) : t('h_none');
-      out.replaceChildren(...list.map(p => h('div.row.check.bad', null, h('i.light'), h('span', null, h('b', null, t('h_' + p.kind, { a: p.name })), h('small', null, t('h_' + p.kind + '_d'))),
+      if (!list) return title.tell('bad', t('failed'));
+      // A program that crashed once is no fault of the PC, so those come last and don't raise the alarm.
+      const app = p => p.kind === 'crash' || p.kind === 'hang', hard = list.filter(p => !app(p)).length;
+      list.sort((a, b) => app(a) - app(b));
+      title.tell(hard ? 'warn' : 'good', !list.length ? t('h_none') : hard ? t('h_found', { n: fmt(hard) }) : t('h_fine'), list.length > hard ? t('h_apps', { n: fmt(list.length - hard) }) : '');
+      out.replaceChildren(...list.map(p => h('div.row.check' + (app(p) ? '.soft' : '.bad'), null, h('i.light'), h('span', null, h('b', null, t('h_' + p.kind, { a: p.name })), h('small', null, t('h_' + p.kind + '_d'))),
         h('span.meta.num', null, h('div', null, t('times', { n: fmt(p.count) })), h('div', null, new Date(p.last).toLocaleDateString(prefs.lang, { dateStyle: 'medium' }))))));
       deal(out.children);
     });
     return [title, h('p', null, t('health_d')), out];
   },
   copies() {
-    const list = h('div.files'), say = h('p', { role: 'status' });
+    const list = h('div.files'), say = result();
     const b = btn(t('copies_go'), 'search', async () => {
-      b.disabled = true; list.replaceChildren(); say.textContent = t('copies_run');
+      b.disabled = true; list.replaceChildren(); say.tell('run', t('copies_run'));
       await whileIndexing(list, () => {});
+      const tick = setInterval(async () => { const s = await call('files_state').catch(() => null); if (s && b.disabled) say.tell('run', t('copies_run'), fmt(s.compared / 100, { style: 'percent' })); }, 1000);
       const all = await call('file_copies').catch(() => []);
+      clearInterval(tick);
       b.disabled = false;
-      say.textContent = all.length ? t('copies_found', { n: bytes(all.reduce((s, c) => s + c.size * (c.paths.length - 1), 0)) }) : t('copies_none');
+      say.tell(all.length ? 'warn' : 'good', all.length ? t('copies_found', { n: bytes(all.reduce((s, c) => s + c.size * (c.paths.length - 1), 0)) }) : t('copies_none'));
       list.replaceChildren(...all.map(c => h('section.group', null, h('h2.num', null, `${c.paths.length} × ${bytes(c.size)}`), c.paths.map(p => { const i = p.lastIndexOf('\\'); return fileRow({ name: p.slice(i + 1), folder: p.slice(0, i), size: c.size }); }))));
     }, '.main');
     return [h('div.lead', null, h('p', null, t('copies_d')), b), say, list];
   },
   speed_test() {
-    const num = h('div.big.num', { dir: 'ltr' }, '–'), bar = h('span.meter.fat', null, h('i', { style: 'width:0' })), verdict = h('h2', { role: 'status' }, '\u00a0');
+    const num = h('div.big.num', { dir: 'ltr' }, '–'), bar = h('span.meter.fat', null, h('i', { style: 'width:0' })), verdict = result();
     const b = btn(t('link_go'), 'pulse', async () => {
-      b.disabled = true; verdict.textContent = t('link_run');
+      b.disabled = true; verdict.tell('run', t('link_run'));
       const stop = new AbortController(), t0 = performance.now(), log = [[0, 0]];
       let got = 0;
       const pull1 = async () => {
@@ -489,10 +519,10 @@ const tools = {
         if (s >= 8 || got > 400e6 || !num.isConnected) stop.abort();
       }
       await Promise.all(work);
-      verdict.textContent = got < 1e5 ? t('link_none') : t('speed_say', { n: fmt(Math.max(1, Math.round(50e9 * 8 / (mbit * 1e6) / 60))) });
+      if (got < 1e5) verdict.tell('bad', t('link_none')); else verdict.tell('good', num.textContent, t('speed_say', { n: fmt(Math.max(1, Math.round(50e9 * 8 / (mbit * 1e6) / 60))) }));
       b.disabled = false;
     }, '.main');
-    return [h('div.lead', null, h('p', null, t('speed_d')), b), num, bar, verdict];
+    return [h('div.lead', null, h('p', null, t('speed_d')), b), verdict, num, bar];
   },
   mouse_test() {
     const hz = h('b', { dir: 'ltr' }, '–'), best = h('b', { dir: 'ltr' }, '–'), pad = h('div.pad', null, h('p', null, t('mouse_pad'))), keys = h('div.keycaps', { 'aria-live': 'off' }), held = new Map();
@@ -538,16 +568,17 @@ const tools = {
     }, '.main')];
   },
   timer() {
-    let min = 60;
-    const say = async (n, k) => toast(t(await call('shutdown_in', { minutes: n }).catch(() => false) ? k : 'failed', { n: new Date(Date.now() + n * 60000).toLocaleTimeString(prefs.lang, { timeStyle: 'short' }) }));
-    return [h('div.lead', null, h('p', null, t('timer_d'))), seg([15, 30, 60, 120, 180].map(n => [n, t('mins', { n: fmt(n) })]), min, v => { min = v; }, t('timer')),
+    let min = 60; const out = result();
+    const say = async (n, k) => { const ok = await call('shutdown_in', { minutes: n }).catch(() => false), text = t(ok ? k : 'failed', { n: new Date(Date.now() + n * 60000).toLocaleTimeString(prefs.lang, { timeStyle: 'short' }) }); out.tell(ok ? 'good' : 'bad', text); note(text); };
+    return [h('div.lead', null, h('p', null, t('timer_d'))), out, seg([15, 30, 60, 120, 180].map(n => [n, t('mins', { n: fmt(n) })]), min, v => { min = v; }, t('timer')),
       h('div.lead', null, btn(t('timer_go'), 'clock', () => say(min, 'timer_on'), '.main'), btn(t('timer_stop'), null, () => say(0, 'timer_off')))];
   },
   dns() {
-    return [h('div.lead', null, h('p', null, t('dns_d'))), btn(t('dns_go'), 'scan', async () => toast(t(await call('flush_dns').catch(() => false) ? 'dns_done' : 'failed')), '.main')];
+    const out = result();
+    return [h('div.lead', null, h('p', null, t('dns_d'))), btn(t('dns_go'), 'scan', async e => { const b = e.currentTarget; b.disabled = true; const ok = await call('flush_dns').catch(() => false); b.disabled = false; out.tell(ok ? 'good' : 'bad', t(ok ? 'dns_done' : 'failed')); if (ok) note(t('dns_done')); }, '.main'), out];
   },
   net_fix() {
-    const path = h('div.path', { 'aria-hidden': 'true' }), title = h('div.big', { role: 'status' }), rows = h('div.files'), servers = h('div.files'), keep = h('div');
+    const path = h('div.path', { 'aria-hidden': 'true' }), title = result(), rows = h('div.files'), servers = h('div.files'), keep = h('div');
     const ms = v => fmt(v, { maximumFractionDigits: v < 10 ? 1 : 0 }) + ' ms';
     let r = null;
     const work = async f => { for (const b of [auto, again]) b.disabled = true; path.classList.add('busy'); try { await f(); } finally { path.classList.remove('busy'); for (const b of [auto, again]) b.disabled = false; } };
@@ -562,12 +593,13 @@ const tools = {
       if (r.wifi) add('wifi', false, { n: r.signal == null ? '–' : fmt(r.signal / 100, { style: 'percent' }) }); else if (r.mbit) add('cable', r.mbit > 100, { n: fmt(r.mbit) });
       if (r.home) add('home', !homeBad, { n: ms(r.home.avg), m: fmt(r.home.loss, { style: 'percent' }) });
       add('out', !outBad, r.out ? { n: ms(r.out.avg), j: ms(r.out.jitter), m: fmt(r.out.loss, { style: 'percent' }) } : { n: '–', j: '–', m: fmt(1, { style: 'percent' }) });
-      add('dns', own?.ms != null && !(best && best.ms + 10 < own.ms), { n: own?.ms != null ? ms(own.ms) : '–' });
+      const fine = own?.ms != null && !(best && best.ms + 10 < own.ms);
+      add(fine && own.ms > 60 ? 'dns_ok' : 'dns', fine, { n: own?.ms != null ? ms(own.ms) : '–' });
       add('tuned', r.tuned, {}, () => work(async () => { await call('repair_run', { ids: ['tcp'], point: false }).catch(() => false); await scan(); }));
       add('proxy', !r.proxy, { a: r.proxy }, () => call('open_page', { id: 'proxy' }));
       list.sort((a, b) => a[1] - b[1]);
       const bad = list.filter(x => !x[1]).length;
-      title.textContent = bad ? t('c_found', { n: fmt(bad) }) : t('net_good');
+      title.tell(bad ? 'warn' : 'good', bad ? t('c_found', { n: fmt(bad) }) : t('net_good'));
       rows.replaceChildren(...list.map(([id, good, v, fix]) => h('div.row.check' + (good ? '.ok' : '.bad'), null, h('i.light'), h('span', null, h('b', null, t(`q_${id}${good ? '' : '_bad'}`, v)), !good && h('small', null, t(`q_${id}_d`, v))), !good && fix && btn(t('fix'), null, fix, '.main'))));
       const slow = Math.max(...r.dns.map(d => d.ms || 0), 1);
       servers.replaceChildren(...r.dns.map(d => h('div.use.dns', null, h('b', null, d.id === 'current' ? t('dns_own') : { cloudflare: 'Cloudflare', google: 'Google', quad9: 'Quad9' }[d.id], d.id === 'current' && h('small', { dir: 'ltr' }, r.current)),
@@ -576,7 +608,7 @@ const tools = {
       deal(rows.children);
     };
     const swap = id => work(async () => { const ok = await call('dns_set', { id }).catch(() => false); toast(t(ok ? id === 'back' ? 'dns_old' : 'dns_new' : 'failed')); if (ok) await scan(); });
-    const scan = async () => { title.textContent = t('net_run'); r = await call('net_scan').catch(() => null); if (!title.isConnected) return; if (!r) { rows.replaceChildren(); servers.replaceChildren(); title.textContent = t('link_none'); path.replaceChildren(node('window', t('this_pc')), wire(null), node('router', t('router')), wire(null), node('globe', t('internet'))); return; } draw(); };
+    const scan = async () => { title.tell('run', t('net_run')); r = await call('net_scan').catch(() => null); if (!title.isConnected) return; if (!r) { rows.replaceChildren(); servers.replaceChildren(); title.tell('bad', t('link_none')); path.replaceChildren(node('window', t('this_pc')), wire(null), node('router', t('router')), wire(null), node('globe', t('internet'))); return; } draw(); };
     const fill = async () => keep.replaceChildren(...await switches(TWEAKS.net, fill));
     const again = btn(t('net_scan'), 'scan', () => work(scan));
     const auto = btn(t('net_auto'), 'bolt', () => work(async () => {
@@ -590,13 +622,13 @@ const tools = {
     return [h('div.lead', null, h('p', null, t('net_d')), again, auto), path, title, rows, h('section.group', null, h('h2', null, t('dns_t')), h('p', null, t('dns_say')), servers), h('section.group', null, h('h2', null, t('net_keep')), keep), h('p.fine', null, t('net_truth'))];
   },
   repair() {
-    const list = h('div.files'), title = h('div.big', { role: 'status' }, t('fix_scan')), want = new Set(), point = sw(true, () => {});
+    const list = h('div.files'), title = result(), want = new Set(), point = sw(true, () => {});
     const run = btn(t('fix_go'), 'wrench', async () => {
       run.disabled = true; list.classList.add('working');
       const job = call('repair_run', { ids: [...want], point: point.checked }).catch(() => false);
       follow(); await job; await show(true);
     }, '.main');
-    let offers = [], following = false;
+    let offers = [], following = false; title.tell('run', t('fix_scan'));
     const count = () => { run.disabled = !want.size; };
     const line = s => h('label.row.fixrow', { 'data-t': s.id }, h('span', null, h('b', null, t('r_' + s.id)), h('small', null, t('r_' + s.id + '_d')), s.why && h('small.why', null, icon('shield'), t('w_' + s.why))),
       h('span.meta', null, h('div', null, t('about_min', { n: fmt(s.minutes) })), s.admin && h('div', null, t('admin')), s.restart && h('div', null, t('restart'))), h('span.state'), sw(want.has(s.id), v => { v ? want.add(s.id) : want.delete(s.id); count(); }));
@@ -605,26 +637,28 @@ const tools = {
       if (!st?.steps.length) return st;
       for (const s of st.steps) { const el = list.querySelector(`[data-t="${s.id}"]`), out = el?.querySelector('.state'); if (out) { el.dataset.state = s.state; out.replaceChildren(...[s.state === 'done' && icon('check'), t('st_' + s.state)].filter(Boolean)); } }
       const now = st.steps.find(s => s.state === 'run');
-      title.textContent = st.busy ? now ? t('fix_now', { a: t(now.id === 'point' ? 'point' : 'r_' + now.id) }) : t('fix_wait') : t(st.steps.some(s => s.state === 'refused') ? 'refused' : st.steps.some(s => s.state === 'fail' && s.id !== 'point') ? 'fix_part' : 'fix_done');
-      if (end) { toast(title.textContent); list.classList.remove('working'); count(); if (st.steps.some(s => s.id === 'network' && s.state === 'done')) toast(t('restart_now')); }
+      const is = s => st.steps.some(x => x.state === s && x.id !== 'point');
+      if (st.busy) title.tell('run', now ? t('fix_now', { a: t(now.id === 'point' ? 'point' : 'r_' + now.id) }) : t('fix_wait')); else title.tell(is('refused') || !is('done') ? 'bad' : is('fail') ? 'warn' : 'good', t(is('refused') ? 'refused' : is('fail') ? 'fix_part' : 'fix_done'), st.steps.some(s => s.id === 'network' && s.state === 'done') ? t('restart_now') : '');
+      if (end) { note(title.querySelector('b').textContent); list.classList.remove('working'); count(); }
       return st;
     };
     const follow = async () => { if (following) return; following = true; do { await new Promise(r => setTimeout(r, 900)); if (!(await show())?.busy) break; } while (list.isConnected); following = false; };
     call('repair_scan').catch(() => []).then(async got => {
       offers = got; got.filter(s => s.why).forEach(s => want.add(s.id));
       list.replaceChildren(...[...got].sort((a, b) => !!b.why - !!a.why).map(line)); deal(list.children); count();
-      title.textContent = want.size ? t('fix_found', { n: fmt(want.size) }) : t('fix_none');
+      title.tell(want.size ? 'warn' : 'good', want.size ? t('fix_found', { n: fmt(want.size) }) : t('fix_none'));
       if ((await call('repair_state').catch(() => null))?.busy) { run.disabled = true; list.classList.add('working'); await show(); await follow(); await show(true); }
     });
     run.disabled = true;
     return [h('div.lead', null, h('p', null, t('fix_d')), run), title, row(t('fix_point'), t('fix_point_d'), point), list];
   },
   security() {
-    const title = h('div.big', { role: 'status' }, t('net_run')), list = h('div.files');
+    const title = result(), list = h('div.files');
+    title.tell('run', t('checking'));
     call('security_check').catch(() => null).then(all => {
-      if (!all) { title.textContent = t('failed'); return; }
+      if (!all) return title.tell('bad', t('failed'));
       const bad = all.filter(g => !g.good).length;
-      title.textContent = bad ? t('c_found', { n: fmt(bad) }) : t('g_none');
+      title.tell(bad ? 'warn' : 'good', bad ? t('c_found', { n: fmt(bad) }) : t('g_none'));
       list.replaceChildren(...all.sort((a, b) => a.good - b.good).map(g => h('div.row.check' + (g.good ? '.ok' : '.bad'), null, h('i.light'), h('span', null, h('b', null, t(`g_${g.id}${g.good ? '' : '_bad'}`, { a: g.a })), !g.good && h('small', null, t(`g_${g.id}_d`, { a: g.a }))), !g.good && btn(t('open'), null, () => call('open_page', { id: g.id })))));
       deal(list.children);
     });
@@ -641,35 +675,35 @@ const tools = {
     return [h('div.lead', null, h('p', null, t('talkers_d'))), info, list];
   },
   counter() {
-    const say = h('p', { role: 'status' }), spots = h('div.spots', { role: 'radiogroup', 'aria-label': t('co_place') }, ['tl', 'tr', 'ml', 'mr', 'bl', 'br'].map(k => h('button', { role: 'radio', 'aria-label': t('co_' + k), title: t('co_' + k), 'aria-checked': String(prefs.corner === k),
+    const say = result(), spots = h('div.spots', { role: 'radiogroup', 'aria-label': t('co_place') }, ['tl', 'tr', 'ml', 'mr', 'bl', 'br'].map(k => h('button', { role: 'radio', 'aria-label': t('co_' + k), title: t('co_' + k), 'aria-checked': String(prefs.corner === k),
       onclick: async e => { for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-checked', String(b === e.currentTarget)); await setPref('corner', k); call('counter_preview'); } }, h('b', null, '144'), ' FPS')));
     const toggle = sw(prefs.counter, async on => {
-      if (!on) { setPref('counter', false); say.textContent = ''; return; }
-      toggle.disabled = true; say.textContent = t('co_ask');
+      if (!on) { setPref('counter', false); say.tell('good', ''); return; }
+      toggle.disabled = true; say.tell('run', t('co_ask'));
       const r = await call('counter_allow').catch(() => 'failed');
       toggle.disabled = false; toggle.checked = r === 'ok' || r === 'restart';
-      say.textContent = t('co_' + r);
+      say.tell(r === 'ok' ? 'good' : r === 'restart' ? 'warn' : 'bad', t('co_' + r));
       setPref('counter', toggle.checked);
       if (toggle.checked) call('counter_preview');
     });
     return [row(t('co_on'), t('co_on_d'), toggle), say, h('div.lead', null, h('h2', null, t('co_place')), btn(t('co_try'), 'eye', () => call('counter_preview'))), spots, h('p', null, t('co_note'))];
   },
   limit() {
-    const say = h('div.big', { role: 'status' }), advice = h('p'), box = h('div.loads', { hidden: true }), ORDER = ['gpu', 'core', 'cpu', 'mem'];
+    const say = result(), box = h('div.loads', { hidden: true }), ORDER = ['gpu', 'core', 'cpu', 'mem'];
     const bars = Object.fromEntries(ORDER.map(k => [k, [h('i'), h('b')]]));
     box.append(...ORDER.map(k => h('div', null, h('span', null, t('lm_' + k)), h('div.meter', null, bars[k][0]), bars[k][1])));
     const go = btn(t('lm_go'), 'bolt', async () => { go.disabled = true; await call('limit_start').catch(() => {}); watch(); }, '.main');
     const show = s => {
       const p = s?.phase; go.disabled = p === 'wait' || p === 'run';
-      say.textContent = !s ? '\u00a0' : p === 'wait' ? t('lm_wait') : p === 'run' ? t('lm_run', { g: s.game, n: fmt(s.left) }) : p === 'done' ? t('lm_is_' + s.verdict) : t('lm_failed');
-      advice.textContent = p === 'done' ? t(`lm_is_${s.verdict}_d`) : p === 'wait' ? t('lm_wait_d') : '';
+      if (p === 'wait') say.tell('run', t('lm_wait'), t('lm_wait_d')); else if (p === 'run') say.tell('run', t('lm_run', { g: s.game, n: fmt(s.left) }));
+      else if (p === 'done') say.tell(s.verdict === 'cap' ? 'good' : 'warn', t('lm_is_' + s.verdict), t(`lm_is_${s.verdict}_d`)); else if (p) say.tell('bad', t('lm_failed'));
       box.hidden = !(p === 'run' || p === 'done');
       if (!box.hidden) for (const k of ORDER) { bars[k][0].style.width = s[k] + '%'; bars[k][0].style.background = s[k] >= 88 ? 'var(--stripe)' : ''; bars[k][1].textContent = fmt(Math.round(s[k]) / 100, { style: 'percent' }); }
       return go.disabled;
     };
     const watch = async () => { do { if (!show(await call('limit_state').catch(() => null))) return; await new Promise(r => setTimeout(r, 1000)); } while (say.isConnected); };
     setTimeout(watch);
-    return [h('div.lead', null, h('p', null, t('lm_d')), go), say, box, advice];
+    return [h('div.lead', null, h('p', null, t('lm_d')), go), say, box];
   },
   // Degrees turned per mouse count at sensitivity 1, for the default field of view in hip fire.
   sens() {
@@ -728,11 +762,12 @@ const tools = {
     return [h('div.lead', null, h('p', null, t('sound_d'))), h('div.speakers', { dir: 'ltr' }, btn(t('sound_l'), 'back', beep(-1)), btn(t('sound_b'), 'play', beep(0)), btn(t('sound_r'), 'play', beep(1)))];
   },
   drives() {
-    const title = h('div.big', { role: 'status' }, t('net_run')), list = h('div.files'), run = btn(t('drives_go'), 'bolt', async () => { run.disabled = true; title.textContent = t('fix_now', { a: t('r_drives') }); const ok = await call('repair_run', { ids: ['drives'], point: false }).catch(() => false); toast(t(ok ? 'fix_done' : 'failed')); run.disabled = false; load(); }, '.main');
+    const title = result(), list = h('div.files'), run = btn(t('drives_go'), 'bolt', async () => { run.disabled = true; title.tell('run', t('fix_now', { a: t('r_drives') })); const ok = await call('repair_run', { ids: ['drives'], point: false }).catch(() => false); toast(t(ok ? 'drives_done' : 'failed')); run.disabled = false; load(); }, '.main');
+    title.tell('run', t('checking'));
     const load = () => call('drives').catch(() => null).then(all => {
-      if (!all) { title.textContent = t('failed'); return; }
+      if (!all) return title.tell('bad', t('failed'));
       const sick = all.filter(d => d.health !== 'Healthy').length, slow = all.filter(d => d.kind === 'HDD' && d.games.length);
-      title.textContent = sick ? t('drives_bad') : t('drives_ok');
+      title.tell(sick ? 'bad' : 'good', sick ? t('drives_bad') : t('drives_ok'));
       list.replaceChildren(...all.map(d => h('div.row.check' + (d.health === 'Healthy' && !slow.includes(d) ? '.ok' : '.bad'), null, h('i.light'), h('span', null, h('b', null, `${d.name}${d.letters.length ? ` (${d.letters.map(l => l + ':').join(' ')})` : ''}`),
         h('small', null, t(d.health !== 'Healthy' ? 'drives_sick' : slow.includes(d) ? 'drives_hdd' : 'drives_fine', { g: d.games.slice(0, 4).join(', ') }))), h('span.meta.num', null, h('div', null, d.kind === 'Unspecified' ? '' : d.kind), h('div', null, bytes(d.size))))));
       deal(list.children);
@@ -741,7 +776,7 @@ const tools = {
     return [h('div.lead', null, h('p', null, t('drives_d')), run), title, list];
   },
   heat() {
-    const bars = h('div.pings.heat', { 'aria-hidden': 'true' }, Array.from({ length: 20 }, () => h('i'))), say = h('h2', { role: 'status' }, '\u00a0');
+    const bars = h('div.pings.heat', { 'aria-hidden': 'true' }, Array.from({ length: 20 }, () => h('i'))), say = result();
     const run = btn(t('link_go'), 'bolt', async () => {
       run.disabled = true; for (const b of bars.children) { b.style.height = ''; b.className = ''; }
       let over = false; const job = call('heat_run').catch(() => {}).then(() => over = true);
@@ -751,14 +786,15 @@ const tools = {
         v = await call('heat_state').catch(() => v);
         if (!bars.isConnected) return;
         const top = Math.max(...v, 1);
-        v.forEach((x, i) => { bars.children[i].style.height = x / top * 100 + '%'; bars.children[i].className = x / top < .88 ? 'hot' : 'cool'; });
-        if (!over) say.textContent = t('heat_run', { n: fmt(Math.max(0, 20 - v.length)) });
+        v.forEach((x, i) => { bars.children[i].style.height = x / top * 100 + '%'; bars.children[i].className = x / top < .75 ? 'hot' : 'cool'; });
+        if (!over) say.tell('run', t('heat_run', { n: fmt(Math.max(0, 20 - v.length)) }));
       }
       const mean = a => a.reduce((x, y) => x + y, 0) / (a.length || 1), first = mean(v.slice(1, 5)), last = mean(v.slice(-4)), drop = Math.max(0, 1 - last / first);
-      say.textContent = v.length < 20 ? t('failed') : t(drop > .1 ? 'heat_bad' : 'heat_ok', { n: fmt(drop, { style: 'percent' }) });
+      if (v.length < 20) say.tell('bad', t('failed')); else say.tell(drop > .1 ? 'bad' : 'good', t(drop > .1 ? 'heat_bad' : 'heat_ok', { n: fmt(drop, { style: 'percent' }) }));
+      for (const b of bars.children) b.className = drop > .1 && parseFloat(b.style.height) < 90 ? 'hot' : 'cool'; // the bars agree with the verdict
       run.disabled = false;
     }, '.main');
-    return [h('div.lead', null, h('p', null, t('heat_d')), run), bars, say];
+    return [h('div.lead', null, h('p', null, t('heat_d')), run), say, bars];
   },
   sizes() {
     const list = h('div.files'), title = h('div.big.num', { role: 'status' }, t('net_run'));
@@ -771,8 +807,8 @@ const tools = {
     return [h('div.lead', null, h('p', null, t('sizes_d'))), title, list];
   },
   point() {
-    const b = btn(t('point_go'), 'shield', async () => { b.disabled = true; toast(t('point_run')); const ok = await call('restore_point').catch(() => false); toast(t(ok ? 'point_done' : 'point_fail')); b.disabled = false; }, '.main');
-    return [h('div.lead', null, h('p', null, t('point_d'))), b];
+    const out = result(), b = btn(t('point_go'), 'shield', async () => { b.disabled = true; out.tell('run', t('point_run')); const ok = await call('restore_point').catch(() => false); out.tell(ok ? 'good' : 'bad', t(ok ? 'point_done' : 'point_fail')); if (ok) note(t('point_done')); b.disabled = false; }, '.main');
+    return [h('div.lead', null, h('p', null, t('point_d'))), b, out];
   },
 };
 // Rows slide in one after another, only for the first screenful.
@@ -976,7 +1012,7 @@ const pages = {
       background: () => [s('start'), s('tray', 's_tray_d'), s('away', 's_away_d'), s('steamclose', 's_steamclose_d'), s('updates', 's_updates_d')],
       safety: () => [s('crash', 's_crash_d'), row(t('restore'), t('restore_d'), btn(t('restore_btn'), 'undo', () => confirm(t('restore'), t('restore_d'), t('restore_btn'), async () => toast(t(await call('tweaks_restore').catch(() => false) ? 'restored' : 'failed'))))),
         row(t('point'), t('i_point'), btn(t('open'), null, () => openTool('point')))],
-      about: () => [h('div.about', null, h('img', { src: 'icon.png', alt: '', width: 72, height: 72 }), h('div', null, h('h2', null, 'Slipstream 1.2.0'), h('p', null, t('about_d')), h('div.lead', null, btn(t('up_check'), 'scan', async () => { const r = await findUpdate(); toast(t(r === null ? 'up_offline' : r ? 'up_found' : 'up_none', { n: r?.version })); })))),
+      about: () => [h('div.about', null, h('img', { src: 'icon.png', alt: '', width: 72, height: 72 }), h('div', null, h('h2', null, 'Slipstream 1.2.1'), h('p', null, t('about_d')), h('div.lead', null, btn(t('up_check'), 'scan', async () => { const r = await findUpdate(); toast(t(r === null ? 'up_offline' : r ? 'up_found' : 'up_none', { n: r?.version })); })))),
         h('section.group.maker', null, h('h2', null, t('made_by', { a: 'jeaxwd' })), h('div.lead', null, btn('jeaxtech.org', 'globe', () => call('open_page', { id: 'site' })), btn('github.com/jeaxwdd', 'folder', () => call('open_page', { id: 'github' }))), h('p', null, t('rights')), h('div.lead', null, btn(t('license'), 'file', () => call('open_page', { id: 'license' })))),
         h('section.group', null, h('h2', null, t('shortcuts')), h('dl.specs', null, [['Ctrl+1 … 7', 'sc_pages'], ['Ctrl+F', 'find'], [prefs.rec.key_rec, 'rec_k_rec'], [prefs.rec.key_clip, 'rec_k_clip'], [prefs.rec.key_shot, 'rec_shot']].filter(([k]) => k).flatMap(([k, d]) => [h('dt', null, h('kbd', null, k)), h('dd', null, t(d))]))),
         h('section.group', null, h('h2', null, t('thanks')), h('p', null, t('thanks_d')), h('div.lead', null, btn(t('licenses_other'), 'file', () => call('open_page', { id: 'third' }))))],
@@ -1012,7 +1048,7 @@ const pages = {
       const presets = seg(['original', 'balanced', 'performance'].map(k => [k, t(k)]), o.preset, v => change('preset', v), t('graphics'));
       if (!info.config) for (const b of presets.children) b.disabled = true;
       const test = btn(t(busy ? 'fps_wait' : used ? 'fps_after_go' : 'fps_before_go'), 'pulse', async () => {
-        busy = true; draw(); toast(t('fps_hint'));
+        busy = true; draw(); toast(t('fps_hint'), 'run');
         const r = await call('fps_test', { id: g.id }).catch(() => 'failed');
         busy = false; await sync(g); draw();
         toast(t(r === 'ok' ? 'fps_saved' : REASON[r] || 'failed'));
@@ -1131,7 +1167,7 @@ function deepBoost() {
       if (!ok) out.textContent = t('st_fail');
       else if (k === 'mem' || k === 'temp') n ? roll(out, n, bytes) : out.textContent = t('deep_clean');
       else if (k === 'apps') roll(out, n, v => t('deep_apps', { n: fmt(Math.round(v)) }));
-      else out.textContent = t('deep_ok');
+      else out.textContent = t(n ? 'deep_ok' : 'deep_skip');
       fast(row.lastChild.lastChild, { transform: ['scale(0) rotate(-40deg)', 'scale(1.35)', 'none'] }, { duration: 420 });
       fast(row.firstChild, { transform: ['scale(1.25)', 'none'] }, { duration: 420 });
       await rest(160);

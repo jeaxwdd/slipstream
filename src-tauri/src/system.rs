@@ -171,8 +171,8 @@ pub fn shutdown_in(minutes: u32) -> bool {
 pub fn flush_dns() -> bool { sys::quiet("ipconfig", &["/flushdns"]) }
 /// Asks Windows for a restore point. Runs in the administrator copy.
 pub fn restore_point() -> bool {
-    // Windows quietly skips a second point within 24 hours, so count them to know whether one was really made.
-    sys::quiet("powershell", &["-NoProfile", "-Command", "$ErrorActionPreference='Stop'; Enable-ComputerRestore -Drive 'C:\\'; $n=@(Get-ComputerRestorePoint).Count; Checkpoint-Computer -Description 'Slipstream' -RestorePointType MODIFY_SETTINGS -WarningAction SilentlyContinue; if (@(Get-ComputerRestorePoint).Count -le $n) { exit 1 }"])
+    // Windows skips a second point within 24 hours unless this value is 0, so it is 0 for a moment. Counting shows whether one was really made.
+    sys::quiet("powershell", &["-NoProfile", "-Command", "$ErrorActionPreference='Stop'; $k='HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\SystemRestore'; $v='SystemRestorePointCreationFrequency'; $old=(Get-ItemProperty $k -ErrorAction SilentlyContinue).$v; try { Set-ItemProperty $k $v 0 -Type DWord; Enable-ComputerRestore -Drive 'C:\\'; $n=@(Get-ComputerRestorePoint).Count; Checkpoint-Computer -Description 'Slipstream' -RestorePointType MODIFY_SETTINGS -WarningAction SilentlyContinue; $made=@(Get-ComputerRestorePoint).Count -gt $n } finally { if ($null -eq $old) { Remove-ItemProperty $k $v -ErrorAction SilentlyContinue } else { Set-ItemProperty $k $v $old -Type DWord } }; if (!$made) { exit 1 }"])
 }
 
 #[cfg(test)]

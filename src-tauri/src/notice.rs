@@ -89,7 +89,7 @@ fn slab_color() -> [f32; 3] {
     }
 }
 
-const STAY: f32 = 2.9;
+const STAY: f32 = 3.4;
 const END: f32 = STAY + 0.6;
 /// Paints the moment `t`: a tile glides in, travels to the left and uncovers the text, its sign draws itself; then all of it back.
 fn paint(out: &mut Canvas, text: &mut Canvas, wide: i32, kind: Kind, slab: [f32; 3], u: i32, t: f32, motion: bool) {
@@ -186,7 +186,7 @@ unsafe fn run() {
         let mut mi: MONITORINFO = std::mem::zeroed();
         mi.cbSize = size_of::<MONITORINFO>() as u32;
         GetMonitorInfoW(MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY), &mut mi);
-        let u = (4 * GetDpiForSystem() / 96).max(3) as i32;
+        let u = (5 * GetDpiForSystem() / 96).max(4) as i32;
         let (title, line, kind) = TEXT.lock().unwrap().clone();
         let Some((mut text, wide)) = lettering(&title, &line, u) else { return };
         let (w, h) = (wide + (TILE + 8 + PAD * 2 + 4) * u, (TILE + PAD * 2) * u);
@@ -233,7 +233,7 @@ mod tests {
             let (w, h) = (wide + 36 * u, 24 * u);
             let mut out = Canvas::new(w, h).unwrap();
             let mut film = vec![];
-            for t in [0., 0.1, 0.22, 0.3, 0.4, 0.55, 1.2, 3.02, 3.15, 3.35, END] {
+            for t in [0., 0.1, 0.22, 0.3, 0.4, 0.55, 1.2, STAY + 0.12, STAY + 0.25, STAY + 0.45, END] {
                 paint(&mut out, &mut text, wide, kind, [8., 27., 40.], u, t, true);
                 // Premultiplied: no color may be stronger than its alpha, or the edges glow.
                 assert!(out.px().iter().all(|p| [16, 8, 0].iter().all(|s| (p >> s & 255) <= (p >> 24) + 1)));

@@ -97,7 +97,11 @@ fn run(dir: &Path, lang: &str) -> bool {
     let Ok(child) = child else { return false };
     let ok = watch(child, dir);
     let _ = fs::remove_dir_all(work_dir());
-    ok && dir.join("slipstream.exe").exists() && remember(lang)
+    if !(ok && dir.join("slipstream.exe").exists()) { return false }
+    remember(lang);
+    // An older copy may still run from another folder. It would answer the first start and ignore the chosen language.
+    if Command::new(dir.join("slipstream.exe")).arg("--quit").status().is_ok() { std::thread::sleep(Duration::from_millis(1500)) }
+    true
 }
 fn watch(mut child: Child, dir: &Path) -> bool {
     // Over an older version the folder is full from the start, so the bar follows the clock there.
@@ -111,12 +115,11 @@ fn watch(mut child: Child, dir: &Path) -> bool {
     }
 }
 /// The app reads this once at its next start. A language is never worth a failed installation.
-fn remember(lang: &str) -> bool {
+fn remember(lang: &str) {
     if let Some(d) = std::env::var_os("APPDATA") {
         let d = PathBuf::from(d).join("Slipstream");
         let _ = fs::create_dir_all(&d).and_then(|_| fs::write(d.join("language.txt"), lang));
     }
-    true
 }
 #[tauri::command(async)]
 fn progress() -> i32 { match *STATE.lock().unwrap() { State::Percent(p) => p as i32, State::Failed => -1 } }
