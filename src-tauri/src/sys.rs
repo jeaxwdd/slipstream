@@ -332,7 +332,20 @@ pub fn shell(target: &str, args: &str, dir: Option<&str>) -> bool {
     unsafe { ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), file.as_ptr(), args.as_ptr(), dir, SW_SHOWNORMAL) as isize > 32 }
 }
 
-pub struct Screen { pub device: Vec<u16>, pub width: u32, pub height: u32, pub hz: u32, pub best_hz: u32 }
+pub struct Screen { pub device: Vec<u16>, pub x: i32, pub y: i32, pub width: u32, pub height: u32, pub hz: u32, pub best_hz: u32 }
+impl Screen {
+    pub fn handle(&self) -> usize { unsafe { MonitorFromPoint(POINT { x: self.x, y: self.y }, MONITOR_DEFAULTTOPRIMARY) as usize } }
+}
+/// The lock screen or a question for approval covers the desktop; programs cannot see it then.
+pub fn locked() -> bool {
+    use windows_sys::Win32::System::StationsAndDesktops::*;
+    unsafe {
+        let d = OpenInputDesktop(0, 0, DESKTOP_READOBJECTS);
+        if d.is_null() { return true }
+        CloseDesktop(d);
+        false
+    }
+}
 fn mode(device: &[u16], n: u32) -> Option<DEVMODEW> {
     unsafe {
         let mut m: DEVMODEW = std::mem::zeroed();
@@ -353,7 +366,8 @@ pub fn screens() -> Vec<Screen> {
         let best = (0..).map_while(|n| mode(&device, n))
             .filter(|m| (m.dmPelsWidth, m.dmPelsHeight, m.dmBitsPerPel) == (now.dmPelsWidth, now.dmPelsHeight, now.dmBitsPerPel))
             .map(|m| m.dmDisplayFrequency).max().unwrap_or(0);
-        out.push(Screen { device, width: now.dmPelsWidth, height: now.dmPelsHeight, hz: now.dmDisplayFrequency, best_hz: best.max(now.dmDisplayFrequency) });
+        let at = unsafe { now.Anonymous1.Anonymous2.dmPosition };
+        out.push(Screen { device, x: at.x, y: at.y, width: now.dmPelsWidth, height: now.dmPelsHeight, hz: now.dmDisplayFrequency, best_hz: best.max(now.dmDisplayFrequency) });
     }
     out
 }

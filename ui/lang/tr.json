@@ -308,6 +308,7 @@
 "rec_saved": "Kaydedildi: {g}",
 "rec_disk": "Diskte 1 GB'tan az yer var veya diske yazılamıyor. Kayıt durdu.",
 "rec_capture": "Bu ekran şu anda kaydedilemiyor. Ekran kartı sürücüsünü güncelleyip yeniden dene.",
+"rec_slow": "Ekran kartı burada video kodlayamıyor. Kaydı işlemci yapıyor: en fazla 720p ve 30 FPS. Ekran kartı sürücüsünü güncellemek işe yarayabilir.",
 "rec_empty": "Henüz kaydedilecek bir şey yok. Önce anında tekrarı aç.",
 "rec_save": "Video kaydedilemedi. Diskteki boş yeri kontrol et.",
 "no_clips": "Henüz klip yok. Kayıtların, sakladığın anlar ve ekran görüntülerin burada görünür.",

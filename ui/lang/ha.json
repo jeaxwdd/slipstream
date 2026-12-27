@@ -308,6 +308,7 @@
 "rec_saved": "An adana: {g}",
 "rec_disk": "Less than 1 GB is free or the disk can't be written. Recording stopped.",
 "rec_capture": "An kasa yin rikodin wannan fuskar kwamfyuta yanzu. Cire mai sarrafa zane-zane kuma ka sake kokarin.",
+"rec_slow": "Katin zane ba zai iya sarrafa bidiyo a nan ba, don haka na'urar sarrafawa ce ke ɗauka har zuwa 720p da 30 FPS. Sabon direban zane na iya taimakawa.",
 "rec_empty": "Bãbu abin da za a iya tsarewa har yanzu. Fara adana sakan na ƙarshe farko.",
 "rec_save": "An kasa adana bidiyo. Bincika wurin da ke cikin diski.",
 "no_clips": "No clips yet. Your recordings, saved moments and screenshots appear here.",

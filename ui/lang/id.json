@@ -308,6 +308,7 @@
 "rec_saved": "Disimpan: {g}",
 "rec_disk": "Kurang dari 1 GB gratis atau disk tidak dapat ditulis. perekaman dihentikan.",
 "rec_capture": "Layar ini tidak dapat direkam saat ini. Perbarui driver grafis dan coba lagi.",
+"rec_slow": "Kartu grafis tidak dapat mengodekan video di sini, jadi prosesor merekam hingga 720p dan 30 FPS. Driver grafis yang lebih baru mungkin membantu.",
 "rec_empty": "Belum ada yang bisa diselamatkan. Aktifkan Simpan detik terakhir terlebih dahulu.",
 "rec_save": "Video tidak dapat disimpan. Periksa ruang kosong pada disk Anda.",
 "no_clips": "Belum ada klip. Rekaman, momen tersimpan, dan tangkapan layar Anda muncul di sini.",

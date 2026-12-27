@@ -308,6 +308,7 @@
 "rec_saved": "Opgeslagen: {g}",
 "rec_disk": "Minder dan 1 GB is gratis of de schijf kan niet worden geschreven. Opname gestopt.",
 "rec_capture": "Dit scherm kan nu niet worden opgenomen. Werk het grafische stuurprogramma bij en probeer het opnieuw.",
+"rec_slow": "De grafische kaart kan hier geen video coderen. Daarom neemt de processor op, in hoogstens 720p en 30 FPS. Een nieuwer grafisch stuurprogramma kan helpen.",
 "rec_empty": "Er valt nog niets te redden. Schakel eerst de laatste seconden opslaan in.",
 "rec_save": "Het filmpje kon niet worden opgeslagen. Controleer de vrije ruimte op uw schijf.",
 "no_clips": "Nog geen clips. Je opnames, opgeslagen momenten en screenshots verschijnen hier.",

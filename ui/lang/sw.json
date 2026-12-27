@@ -308,6 +308,7 @@
 "rec_saved": "Imehifadhiwa: {g}",
 "rec_disk": "Chini ya 1 GB ni bure au disk haiwezi kuandikwa. Kurekodi imesitishwa.",
 "rec_capture": "Hii screen haiwezi kurekodiwa sasa. Kuboresha dereva picha na jaribu tena.",
+"rec_slow": "Kadi ya michoro haiwezi kusimba video hapa, kwa hiyo kichakataji kinarekodi hadi 720p na 30 FPS. Kiendeshi kipya cha michoro kinaweza kusaidia.",
 "rec_empty": "Hakuna kitu cha kuokoa bado. Kugeuka juu ya kuokoa sekunde za mwisho kwanza.",
 "rec_save": "Video haikuweza kuhifadhiwa. Angalia nafasi ya bure kwenye diski yako.",
 "no_clips": "Hakuna vipande bado. Rekodi zako, nyakati zilizohifadhiwa na picha za skrini zitaonekana hapa.",

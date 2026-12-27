@@ -308,6 +308,7 @@
 "rec_saved": "Zapisane: {g}",
 "rec_disk": "Mniej niż 1 GB jest bezpłatne lub dysk nie może być zapisany. Nagrywanie zostało zatrzymane.",
 "rec_capture": "Ten ekran nie może być teraz nagrany. Zaktualizuj sterownik graficzny i spróbuj ponownie.",
+"rec_slow": "Karta graficzna nie może tu kodować wideo, więc nagrywa procesor, najwyżej w 720p i 30 FPS. Nowszy sterownik graficzny może pomóc.",
 "rec_empty": "Nie ma jeszcze nic do uratowania. Włącz najpierw zapisywanie ostatnich sekund.",
 "rec_save": "Nie udało się zapisać wideo. Sprawdź wolne miejsce na dysku.",
 "no_clips": "Nie ma jeszcze klipów. Twoje nagrania, zapisane momenty i zrzuty ekranu pojawiają się tutaj.",

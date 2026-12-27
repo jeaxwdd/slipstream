@@ -308,6 +308,7 @@
 "rec_saved": "Gespeichert: {g}",
 "rec_disk": "Weniger als 1 GB ist kostenlos oder die Festplatte kann nicht geschrieben werden. Aufnahme gestoppt.",
 "rec_capture": "Dieser Bildschirm kann momentan nicht aufgezeichnet werden. Aktualisieren Sie den Grafiktreiber und versuchen Sie es erneut.",
+"rec_slow": "Die Grafikkarte kann hier kein Video kodieren. Deshalb nimmt der Prozessor auf, mit höchstens 720p und 30 FPS. Ein neuerer Grafiktreiber kann helfen.",
 "rec_empty": "Es gibt noch nichts zu sparen. Aktivieren Sie zuerst die letzten Sekunden.",
 "rec_save": "Das Video konnte nicht gespeichert werden. Überprüfen Sie den freien Speicherplatz auf Ihrer Festplatte.",
 "no_clips": "Noch keine Clips. Ihre Aufnahmen, gespeicherten Momente und Screenshots werden hier angezeigt.",

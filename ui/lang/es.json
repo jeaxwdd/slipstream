@@ -308,6 +308,7 @@
 "rec_saved": "Guardado: {g}",
 "rec_disk": "Menos de 1 GB es gratuito o el disco no se puede escribir. Se detuvo la grabación.",
 "rec_capture": "Esta pantalla no se puede grabar en este momento. Actualice el controlador de gráficos y vuelva a intentarlo.",
+"rec_slow": "La tarjeta gráfica no puede codificar vídeo aquí, así que graba el procesador, como máximo a 720p y 30 FPS. Un controlador gráfico más nuevo puede ayudar.",
 "rec_empty": "No hay nada que salvar todavía. Activar guardando primero los últimos segundos.",
 "rec_save": "El video no se pudo guardar. Compruebe el espacio libre en su disco.",
 "no_clips": "Aún no hay clips. Sus grabaciones, momentos guardados y capturas de pantalla aparecen aquí.",

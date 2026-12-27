@@ -308,6 +308,7 @@
 "rec_saved": "Saqlangan: {g}",
 "rec_disk": "1 GB dan kamroq boʻsh joy bor yoki disk yozilmaydi. Yozuv toʻxtatildi.",
 "rec_capture": "Hozircha bu ekranni yozib olish mumkin emas. Grafika drayveri yangilanib, yana urining.",
+"rec_slow": "Videokarta bu yerda videoni kodlay olmaydi, shuning uchun protsessor koʻpi bilan 720p va 30 FPS da yozadi. Yangiroq videokarta drayveri yordam berishi mumkin.",
 "rec_empty": "Hozircha saqlash uchun hech narsa yoʻq. Avval oxirgi sekundlarni saqlashni ishga tushiring.",
 "rec_save": "Video saqlanmadi. Diskda boʻsh joy borligini tekshiring.",
 "no_clips": "Hozircha klipslar yoʻq. Sizning yozuvlaringiz, saqlangan lahzalar va ekran suratlari bu yerda paydo boʻladi.",

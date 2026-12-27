@@ -65,56 +65,125 @@ enum Route {
     /// Works everywhere, costs the most processor time.
     Cpu,
 }
-/// Encoder name and path. "mf_hw" is Windows' own way to the card's encoder, for old drivers.
-type Encoder = (&'static str, Route);
+/// Where the picture comes from. The later ones are only for PCs where the first does not work.
+#[derive(Clone, Copy, PartialEq)]
+enum Source {
+    /// The screen as the graphics card has it.
+    Card,
+    /// The way of newer Windows 10, which also reaches a screen that belongs to the second card of a laptop.
+    Windows,
+    /// The oldest way: works without the graphics card, but slow, and some full-screen games stay black.
+    Old,
+}
+/// Encoder name, path, source and the picture settings this PC can keep up with.
+/// "mf_hw" is Windows' own way to the card's encoder, for old drivers.
+#[derive(Clone)]
+struct Encoder { name: &'static str, route: Route, source: Source, config: Config }
+impl Encoder { fn software(&self) -> bool { self.name == "libopenh264" } }
 fn size(c: &Config) -> (u32, u32) {
     let (w, h) = sys::screens().get(c.monitor as usize).map_or((1920, 1080), |s| (s.width, s.height));
     let (w, h) = if c.height > 0 && c.height < h { (w * c.height / h, c.height) } else { (w, h) };
     (w & !1, h & !1)
 }
-fn grab(c: &Config, path: Route) -> String {
+fn grab(c: &Config, path: Route, source: Source) -> String {
     const HD: &str = "setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709";
     let (w, h) = size(c);
     // Above 60 the grabber oversleeps and misses pictures, so it looks twice as often and the extra ones are dropped at once.
     let (look, pick) = if c.fps > 60 { (c.fps * 2, format!(",fps={}", c.fps)) } else { (c.fps, String::new()) };
-    let f = format!("ddagrab=output_idx={}:framerate={look}:draw_mouse={}:output_fmt=bgra{pick}", c.monitor, c.cursor as u8);
+    let (cursor, screen) = (c.cursor as u8, sys::screens());
+    let monitor = screen.get(c.monitor as usize);
+    let f = match source {
+        Source::Card => format!("ddagrab=output_idx={}:framerate={look}:draw_mouse={cursor}:output_fmt=bgra{pick}", c.monitor),
+        Source::Windows => format!("gfxcapture=hmonitor={}:max_framerate={look}:capture_cursor={cursor}:output_fmt=bgra{pick}", monitor.map_or(0, sys::Screen::handle)),
+        Source::Old => { let (x, y, w, h) = monitor.map_or((0, 0, 1920, 1080), |s| (s.x, s.y, s.width, s.height));
+            format!(r"movie=filename=desktop:f=gdigrab:format_opts=framerate={}\\:draw_mouse={cursor}\\:offset_x={x}\\:offset_y={y}\\:video_size={w}x{h},setpts=PTS-STARTPTS", c.fps) }
+    };
+    let down = if source == Source::Old { ",format=bgra" } else { ",hwdownload,format=bgra" };
     f + &match path {
         Route::Direct => String::new(),
         Route::Amd => format!(",vpp_amf=w={w}:h={h}:format=nv12:color_profile=bt709:out_color_range=studio,hwdownload,format=nv12,{HD}"),
-        Route::Rgb => ",hwdownload,format=bgra".into(),
-        Route::Cpu => format!(",hwdownload,format=bgra,scale={w}:{h}:flags=bilinear:out_color_matrix=bt709:out_range=tv,format=nv12,{HD}"),
+        Route::Rgb => down.into(),
+        Route::Cpu => format!("{down},scale={w}:{h}:flags=bilinear:out_color_matrix=bt709:out_range=tv,format=nv12,{HD}"),
     } + "[v]"
 }
 /// No graphics card can encode here, so recording costs the processor a lot.
 static SOFTWARE: AtomicBool = AtomicBool::new(false);
-/// Finds the first encoder that really works on this PC by recording a moment with each. The result is remembered.
+static FOUND: Mutex<Vec<((u32, u32), Encoder)>> = Mutex::new(vec![]);
+/// Encoders that passed the short test and then stood still while recording.
+static STUCK: Mutex<Vec<(&str, Route)>> = Mutex::new(vec![]);
+/// Records a moment. A driver that hangs counts as one that fails.
+fn works(e: &Encoder) -> bool {
+    if STUCK.lock().unwrap().contains(&(e.name, e.route)) { return false }
+    let Ok(mut child) = ffmpeg().args(["-filter_complex", &grab(&e.config, e.route, e.source), "-map", "[v]", "-fps_mode", "cfr"]).args(encoder_args(e.name, 8_000_000))
+        .args(["-frames:v", "8", "-f", "null", "-"]).spawn() else { return false };
+    for _ in 0..400 {
+        match child.try_wait() { Ok(None) => std::thread::sleep(Duration::from_millis(25)), r => return r.is_ok_and(|s| s.is_some_and(|s| s.success())) }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    false
+}
+/// The picture made small enough for a processor that has to do the work of the card.
+fn light(c: &Config, screen: u32) -> Config {
+    let h = if c.height > 0 { c.height } else { screen };
+    Config { fps: c.fps.min(30), height: h.min(720), ..c.clone() }
+}
+/// Smaller pictures for cards that cannot encode the full one: old ones stop at 4096 points of width.
+fn smaller(c: &Config, (w, h): (u32, u32)) -> Vec<Config> {
+    [2160, 1440, 1080].into_iter().map(|s| if w * s / h > 4096 { 4096 * h / w } else { s }).filter(|s| *s < h && (c.height == 0 || *s < c.height))
+        .map(|height| Config { height, ..c.clone() }).collect()
+}
+/// Finds the first encoder that really works on this PC. The result is remembered.
 fn encoder(c: &Config) -> Option<Encoder> {
-    static FOUND: Mutex<Vec<((u32, bool), Encoder)>> = Mutex::new(vec![]);
-    let key = (c.monitor, c.height > 0);
+    let key = (c.monitor, c.height);
     let mut found = FOUND.lock().unwrap();
-    if let Some(f) = found.iter().find(|f| f.0 == key) { return Some(f.1) }
-    let all = [("h264_nvenc", Route::Direct), ("h264_amf", Route::Amd), ("h264_nvenc", Route::Rgb), ("h264_nvenc", Route::Cpu),
-        ("h264_amf", Route::Cpu), ("h264_qsv", Route::Cpu), ("mf_hw", Route::Cpu), ("h264_mf", Route::Cpu)];
-    let scales = |e: &Encoder| matches!(e.1, Route::Amd | Route::Cpu);
-    let e = all.into_iter().filter(|e| c.height == 0 || scales(e)).find(|e| {
-        ffmpeg().args(["-filter_complex", &grab(c, e.1), "-map", "[v]", "-fps_mode", "cfr"]).args(encoder_args(e.0, 8_000_000)).args(["-frames:v", "8", "-f", "null", "-"])
-            .status().is_ok_and(|s| s.success())
-    })?;
-    SOFTWARE.store(e.0 == "h264_mf", Relaxed);
-    found.push((key, e));
+    if let Some((_, e)) = found.iter().find(|f| f.0 == key) {
+        // The size that was found stays, everything else follows the settings.
+        let config = Config { height: e.config.height, fps: if e.software() || e.source == Source::Old { c.fps.min(30) } else { c.fps }, ..c.clone() };
+        return Some(Encoder { config, ..e.clone() });
+    }
+    let e = search(c)?;
+    SOFTWARE.store(e.software(), Relaxed);
+    found.push((key, e.clone()));
     Some(e)
+}
+fn search(c: &Config) -> Option<Encoder> {
+    let normal = [("h264_nvenc", Route::Direct), ("h264_amf", Route::Amd), ("h264_nvenc", Route::Rgb), ("h264_nvenc", Route::Cpu),
+        ("h264_amf", Route::Cpu), ("h264_qsv", Route::Cpu), ("mf_hw", Route::Cpu)];
+    let make = |(name, route): (&'static str, Route), source: Source, config: &Config| Encoder { name, route, source, config: config.clone() };
+    let scales = |e: &(&str, Route)| matches!(e.1, Route::Amd | Route::Cpu);
+    if let Some(e) = normal.into_iter().filter(|e| c.height == 0 || scales(e)).map(|e| make(e, Source::Card, c)).find(works) { return Some(e) }
+    // While the screen is locked nothing can be recorded. That says nothing about the card, so it is asked again later.
+    if sys::locked() { return None }
+    let (w, h) = sys::screens().get(c.monitor as usize).map_or((1920, 1080), |s| (s.width, s.height));
+    let small = light(c, h);
+    // OpenH264 needs nothing from Windows or the card, so if it fails the picture itself is missing.
+    let source = [Source::Card, Source::Windows, Source::Old].into_iter().find(|s| works(&make(("libopenh264", Route::Cpu), *s, &small)))?;
+    let card = |c: &Config| normal.into_iter().filter(|e| e.1 == Route::Cpu).map(|e| make(e, source, c)).find(works);
+    let c = Config { fps: if source == Source::Old { c.fps.min(30) } else { c.fps }, ..c.clone() };
+    if source != Source::Card { if let Some(e) = card(&c) { return Some(e) } }
+    smaller(&c, (w, h)).iter().find_map(card)
+        // Not the software encoder of Windows: it stops after a second as soon as sound is recorded with it.
+        .or_else(|| Some(make(("libopenh264", Route::Cpu), source, &small)))
+}
+/// A PC on a spare way may only have had a bad moment. Asked now and then, so it finds back to the normal one.
+fn normal_again(c: &Config) -> bool {
+    let ok = !sys::locked() && works(&Encoder { name: "libopenh264", route: Route::Cpu, source: Source::Card, config: light(c, 720) });
+    if ok { FOUND.lock().unwrap().clear() }
+    ok
 }
 /// Encoder for finished clips, where frames come from memory.
 pub fn file_encoder() -> &'static str {
     let c = Config { height: 720, ..config() };
-    encoder(&c).map_or("h264_mf", |e| e.0)
+    encoder(&c).map_or("libopenh264", |e| e.name)
 }
 pub fn encoder_args(name: &str, bitrate: u64) -> Vec<String> {
     let extra: &[&str] = match name {
         "h264_amf" => &["-quality", "balanced", "-rc", "vbr_peak"],
         "h264_nvenc" => &["-preset", "p4", "-rc", "vbr"],
         "h264_qsv" => &["-preset", "faster"],
-        "mf_hw" => &["-hw_encoding", "1"],
+        "mf_hw" => &["-hw_encoding", "1", "-shortest_buf_duration", "0.2"], // with the usual 10 seconds it waits for the sound forever
+        "libopenh264" => &["-rc_mode", "bitrate"],
         _ => &[],
     };
     let mut v: Vec<String> = ["-c:v", if name == "mf_hw" { "h264_mf" } else { name }].iter().chain(extra).map(|s| s.to_string()).collect();
@@ -149,16 +218,17 @@ fn shared() -> MutexGuard<'static, Option<Shared>> {
 }
 macro_rules! with { ($s:ident => $e:expr) => {{ let mut g = shared(); let $s = g.as_mut().unwrap(); $e }} }
 
-struct Engine { child: Child, stop: Arc<AtomicBool>, config: Config }
+struct Engine { child: Child, way: (&'static str, Route), stop: Arc<AtomicBool>, config: Config, /// Set while the picture comes a spare way: when that was last checked.
+    spare: Option<Instant> }
 impl Engine {
     fn start(c: Config) -> Option<Engine> {
-        let (name, route) = encoder(&c)?;
-        let (w, h) = size(&c);
-        let fps = c.fps.to_string();
+        let Encoder { name, route, source, config: fit } = encoder(&c)?;
+        let (w, h) = size(&fit);
+        let fps = fit.fps.to_string();
         let mut child = ffmpeg()
-            .args(["-f", "f32le", "-ar", "48000", "-ac", "2", "-i", "pipe:0", "-filter_complex", &grab(&c, route)])
+            .args(["-f", "f32le", "-ar", "48000", "-ac", "2", "-i", "pipe:0", "-filter_complex", &grab(&fit, route, source)])
             .args(["-map", "[v]", "-map", "0:a", "-fps_mode", "cfr", "-r", &fps, "-g", &fps])
-            .args(encoder_args(name, bitrate(w, h, c.fps, &c.quality)))
+            .args(encoder_args(name, bitrate(w, h, fit.fps, &fit.quality)))
             // Every second starts with a complete picture and its headers, so a clip can begin at any second.
             .args(["-bsf:v", "dump_extra=freq=keyframe", "-c:a", "aac", "-b:a", "160k", "-shortest", "-flush_packets", "1", "-muxdelay", "0", "-muxpreload", "0", "-f", "mpegts", "pipe:1"])
             .stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().ok()?;
@@ -180,7 +250,7 @@ impl Engine {
                 });
             }
         });
-        Some(Engine { child, stop, config: c })
+        Some(Engine { child, way: (name, route), stop, config: c, spare: (source != Source::Card).then(Instant::now) })
     }
     fn end(mut self) {
         self.stop.store(true, Relaxed); // sound ends, so ffmpeg finishes the stream by itself
@@ -200,6 +270,8 @@ fn replay_wanted() -> bool {
 pub fn supervise() {
     recover();
     let (mut engine, mut failures): (Option<Engine>, Vec<Instant>) = (None, vec![]);
+    // The newest piece, turns of the loop without a new one and with one, and how often in a row the recorder stood still.
+    let (mut seen, mut quiet, mut healthy, mut stalls) = (None, 0, 0, 0);
     let mut shape = None; // picture settings and size of what waits in memory
     loop {
         std::thread::sleep(Duration::from_millis(120));
@@ -208,8 +280,26 @@ pub fn supervise() {
         if stopping { continue }
         let want = recording || replay_wanted();
         let c = config();
-        let ended = engine.as_mut().is_some_and(|e| !matches!(e.child.try_wait(), Ok(None)));
-        let changed = !(recording && started) && engine.as_ref().is_some_and(|e| e.config != c);
+        // Turns are counted instead of time, because the clock runs on while the PC sleeps.
+        let newest = with!(s => s.ring.back().map(|p| p.0));
+        if engine.is_none() || newest != seen { quiet = 0 } else { quiet += 1 }
+        if newest != seen && live { healthy += 1; if healthy > 100 { stalls = 0 } }
+        seen = newest;
+        if quiet > 80 && sys::locked() { quiet = 0 } // nothing to record there, the encoder is fine
+        let stuck = quiet > 80;
+        if stuck {
+            (quiet, healthy, stalls) = (0, 0, stalls + 1);
+            if let Some(e) = engine.as_ref().filter(|e| stalls > 1 && e.way.0 != "libopenh264") {
+                STUCK.lock().unwrap().push(e.way);
+                FOUND.lock().unwrap().clear();
+                stalls = 0;
+            }
+        }
+        let ended = stuck || engine.as_mut().is_some_and(|e| !matches!(e.child.try_wait(), Ok(None)));
+        let mut changed = !(recording && started) && engine.as_ref().is_some_and(|e| e.config != c);
+        if let Some(t) = engine.as_mut().and_then(|e| e.spare.as_mut()).filter(|t| t.elapsed() > Duration::from_secs(600)) {
+            if !recording && boost::running().is_none() { *t = Instant::now(); changed |= normal_again(&c); }
+        }
         if engine.is_some() && (!want || ended || changed) {
             engine.take().unwrap().end();
             // After a restart with the same picture the older seconds still fit in front of the new ones.
@@ -225,6 +315,8 @@ pub fn supervise() {
                 std::thread::sleep(Duration::from_secs(5));
                 continue;
             }
+            // The first search may find that the processor must do it. Then the last seconds wait for a game.
+            if encoder(&c).is_some() && !recording && !replay_wanted() { continue }
             let now = Some((c.clone(), size(&c)));
             if shape != now { with!(s => s.ring.clear()); shape = now }
             if recording { new_part(false) }
@@ -346,19 +438,22 @@ pub fn clip() -> bool {
 pub fn screenshot() -> bool {
     let out = free_name(&format!("{} {}", title(), sys::stamp()), "png");
     let c = Config { fps: 30, cursor: false, height: 0, ..config() };
-    let f = grab(&c, Route::Rgb).replace("[v]", ",format=rgb24[v]");
-    let ok = ffmpeg().args(["-filter_complex", &f, "-map", "[v]", "-frames:v", "1"]).arg(&out).status().is_ok_and(|s| s.success());
+    let ok = [Source::Card, Source::Windows, Source::Old].into_iter().any(|s| {
+        let f = grab(&c, Route::Rgb, s).replace("[v]", ",format=rgb24[v]");
+        ffmpeg().args(["-filter_complex", &f, "-map", "[v]", "-frames:v", "1"]).arg(&out).status().is_ok_and(|s| s.success())
+    });
     with!(s => if ok { s.saved = out.file_name().map(|n| n.to_string_lossy().into()) } else { s.error = Some("capture") });
     report(ok, "shot", "Screenshot saved", "");
     ok
 }
 
 #[derive(Serialize)]
-pub struct State { recording: Option<u64>, live: bool, replay: bool, seconds: u32, saving: bool, error: Option<&'static str>, saved: Option<String>, busy_keys: Vec<String>, folder: String, /// Seconds waiting in memory.
+pub struct State { /// The processor does the work of the card.
+    slow: bool, recording: Option<u64>, live: bool, replay: bool, seconds: u32, saving: bool, error: Option<&'static str>, saved: Option<String>, busy_keys: Vec<String>, folder: String, /// Seconds waiting in memory.
     held: u64 }
 pub fn state() -> State {
     let (replay, folder) = (replay_wanted(), folder().to_string_lossy().into());
-    with!(s => State { recording: s.recording.map(|t| t.elapsed().as_secs()), live: s.live, replay, seconds: seconds(), saving: s.saving > 0,
+    with!(s => State { slow: SOFTWARE.load(Relaxed), recording: s.recording.map(|t| t.elapsed().as_secs()), live: s.live, replay, seconds: seconds(), saving: s.saving > 0,
         error: s.error.take(), saved: s.saved.take(), busy_keys: crate::hotkey::busy(), folder, held: s.ring.front().map_or(0, |c| c.0.elapsed().as_secs()).min(seconds() as u64) })
 }
 pub fn is_recording() -> bool { with!(s => s.recording.is_some()) }
@@ -367,4 +462,20 @@ pub fn shut_down() {
     if with!(s => s.recording.take()).is_none() { return }
     let parts = with!(s => { s.file = None; std::mem::take(&mut s.parts) });
     finish(&parts, &title());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn old_cards_get_a_smaller_picture() {
+        let c = |height, fps| Config { fps, height, quality: "mid".into(), cursor: true, monitor: 0 };
+        let heights = |own, screen| smaller(&c(own, 60), screen).iter().map(|c| c.height).collect::<Vec<_>>();
+        assert!(heights(0, (1920, 1080)).is_empty());
+        assert_eq!(heights(0, (3840, 2160)), [1440, 1080]);
+        assert_eq!(heights(1440, (3840, 2160)), [1080]);
+        assert!(heights(0, (5120, 1440)).iter().all(|h| 5120 * h / 1440 <= 4096));
+        assert!(!heights(0, (7680, 1440)).is_empty());
+        assert!(light(&c(0, 144), 1080) == c(720, 30) && light(&c(480, 24), 1080) == c(480, 24));
+    }
 }

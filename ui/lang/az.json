@@ -308,6 +308,7 @@
 "rec_saved": "Qeyd edilmişdir: {g}",
 "rec_disk": "1 GB-dan az boş yer var ya da disk yazıla bilmədi. Qeyd dayandırıldı.",
 "rec_capture": "Bu ekran hazırda qeyd edilə bilməz. Grafik sürücüsünü yeniləyin və yenidən sınayın.",
+"rec_slow": "Videokart burada videonu kodlaya bilmir, ona görə prosessor ən çoxu 720p və 30 FPS ilə yazır. Daha yeni videokart drayveri kömək edə bilər.",
 "rec_empty": "Heç nə qeyd edilmir. Son saniyələri əvvəlcə qeyd etməyi işə sal.",
 "rec_save": "Video qeyd edilə bilmədi. Diskinizdə boş yer varmı?",
 "no_clips": "Heç klip yoxdur. Qeydləriniz, qeyd etdiyiniz anlar və ekran görüntüləriniz burada görünür.",

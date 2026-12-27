@@ -308,6 +308,7 @@
 "rec_saved": "Đã lưu: {g}",
 "rec_disk": "Dưới 1 GB là miễn phí hoặc không thể ghi đĩa. Đã dừng ghi.",
 "rec_capture": "Không thể ghi lại màn hình này ngay bây giờ. Cập nhật trình điều khiển đồ họa và thử lại.",
+"rec_slow": "Card đồ họa không thể mã hóa video ở đây, nên bộ xử lý quay tối đa 720p và 30 FPS. Trình điều khiển đồ họa mới hơn có thể giúp ích.",
 "rec_empty": "Không có gì để tiết kiệm được nêu ra. Bật lưu những giây cuối cùng trước.",
 "rec_save": "Không thể lưu video. Kiểm tra dung lượng trống trên đĩa của bạn.",
 "no_clips": "Chưa có clip nào. Bản ghi âm, khoảnh khắc đã lưu và ảnh chụp màn hình của bạn xuất hiện ở đây.",

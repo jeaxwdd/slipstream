@@ -49,7 +49,9 @@ export function recorder(x) {
     const shot = btn(t('rec_shot'), 'image', async () => { shot.disabled = true; await call('rec_shot').catch(() => {}); await pull(); shot.disabled = false; });
     const deck = h('section.deck', null,
       h('div.reel', null, lamp, h('div', null, time, note)), h('div.deckside', null, main, h('div.pair', null, save, shot)));
+    const slow = h('p.fine', { hidden: '' }, t('rec_slow'));
     const draw = () => {
+      slow.hidden = !state?.slow;
       const on = state?.recording != null, r = prefs.rec;
       deck.classList.toggle('on', on); deck.classList.toggle('armed', !on && !!state?.live);
       time.textContent = on ? clock(state.recording) : state?.live ? t('rec_armed') : t('rec_off');
@@ -67,7 +69,7 @@ export function recorder(x) {
     (async () => { for (;;) { await pull(); if (state) draw(); await new Promise(r => setTimeout(r, 700)); if (!deck.isConnected) return; } })();
     const keys = h('p.keys', null, ...[['key_rec', 'rec_k_rec'], ['key_clip', 'rec_k_clip'], ['key_shot', 'rec_shot']].filter(([k]) => prefs.rec[k]).flatMap(([k, s]) => [h('kbd', null, prefs.rec[k]), h('span', null, t(s))]));
     return h('div.page', null, h('div.head', null, h('h1', null, t('record')), iconBtn(t('rec_folder'), 'folder', () => state && call('open_path', { path: state.folder, reveal: false }).catch(() => {}))),
-      deck, keys, seg([['clips', t('clips')], ['setup', t('rec_setup')]], tab, k => { tab = k; show(); }, t('record')), body);
+      deck, slow, keys, seg([['clips', t('clips')], ['setup', t('rec_setup')]], tab, k => { tab = k; show(); }, t('record')), body);
   }
 
   function setup() {

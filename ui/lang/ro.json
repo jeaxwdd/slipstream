@@ -308,6 +308,7 @@
 "rec_saved": "Salvat: {g}",
 "rec_disk": "Mai puțin de 1 GB este gratuit sau discul nu poate fi scris. înregistrarea oprită.",
 "rec_capture": "Acest ecran nu poate fi înregistrat acum. Actualizați driverul grafic și încercați din nou.",
+"rec_slow": "Placa grafică nu poate codifica video aici, așa că înregistrează procesorul, cel mult la 720p și 30 FPS. Un driver grafic mai nou poate ajuta.",
 "rec_empty": "Încă nu este nimic de salvat. Porniți mai întâi salvarea ultimelor secunde.",
 "rec_save": "Videoclipul nu a putut fi salvat. Verificați spațiul liber de pe disc.",
 "no_clips": "Încă nu există clipuri. Înregistrările, momentele salvate și capturile de ecran apar aici.",

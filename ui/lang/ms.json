@@ -308,6 +308,7 @@
 "rec_saved": "Simpan: {g}",
 "rec_disk": "Kurang dari 1 GB adalah bebas atau cakera tidak boleh ditulis. Rekod berhenti.",
 "rec_capture": "Skrin ini tidak boleh direkodkan sekarang. Kemas kini pemacu grafik dan cuba lagi.",
+"rec_slow": "Kad grafik tidak dapat mengekod video di sini, jadi pemproses merakam sehingga 720p dan 30 FPS. Pemacu grafik yang lebih baharu mungkin membantu.",
 "rec_empty": "Tiada apa yang perlu disimpan. Hidupkan simpanan saat terakhir terlebih dahulu.",
 "rec_save": "Video tidak dapat disimpan. Semak ruang kosong pada cakera anda.",
 "no_clips": "Tiada klip lagi. Rekod anda, masa disimpan dan tangkapan skrin muncul di sini.",

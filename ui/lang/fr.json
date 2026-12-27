@@ -308,6 +308,7 @@
 "rec_saved": "Enregistré : {g}",
 "rec_disk": "Moins de 1 Go est gratuit ou le disque ne peut pas être écrit. L'enregistrement arrêté.",
 "rec_capture": "Cet écran ne peut pas être enregistré pour le moment. Mettez à jour le pilote graphique et réessayez.",
+"rec_slow": "La carte graphique ne peut pas encoder la vidéo ici. Le processeur enregistre donc en 720p et 30 FPS au maximum. Un pilote graphique plus récent peut aider.",
 "rec_empty": "Il n'y a encore rien à sauver. Activez la sauvegarde des dernières secondes en premier.",
 "rec_save": "La vidéo n'a pas pu être enregistrée. Vérifiez l'espace libre sur votre disque.",
 "no_clips": "Pas encore de clips. Vos enregistrements, moments enregistrés et captures d'écran apparaissent ici.",

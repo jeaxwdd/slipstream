@@ -308,6 +308,7 @@
 "rec_saved": "Salvo: {g}",
 "rec_disk": "Menos de 1 GB é gratuito ou o disco não pode ser escrito. A gravação parou.",
 "rec_capture": "Esta tela não pode ser gravada agora. Atualize o driver de gráficos e tente novamente.",
+"rec_slow": "A placa de vídeo não consegue codificar vídeo aqui, então o processador grava em no máximo 720p e 30 FPS. Um driver de vídeo mais novo pode ajudar.",
 "rec_empty": "Não há nada para salvar ainda. Ative a guardar os últimos segundos primeiro.",
 "rec_save": "O vídeo não pôde ser salvo. Verifique o espaço livre em seu disco.",
 "no_clips": "Ainda não há clipes. Suas gravações, momentos salvos e capturas de tela são exibidos aqui.",

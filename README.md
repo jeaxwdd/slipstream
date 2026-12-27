@@ -8,7 +8,7 @@
 
 Frees memory, gives the game the processor, tunes 2000 games one by one, records your best moments, and puts everything back when you are done.
 
-[**Download for Windows**](https://github.com/jeaxwdd/slipstream/releases/latest/download/Slipstream-Setup.exe) · [Website](https://jeaxtech.org/apps/slipstream) · [What's new](docs/releases/v1.2.1.md)
+[**Download for Windows**](https://github.com/jeaxwdd/slipstream/releases/latest/download/Slipstream-Setup.exe) · [Website](https://jeaxtech.org/apps/slipstream) · [What's new](docs/releases/v1.2.2.md)
 
 ![Slipstream running: the detailed boost, game deals, recording and tools](docs/media/demo.gif)
 
@@ -46,7 +46,7 @@ No program can promise a fixed gain: it depends on your PC and the game. Slipstr
 | Memory with the window open | 110 to 160 MB |
 | Cost of recording or replay, 1080p at 60 FPS | about 6 to 10 % of the frames in a scene that fills the graphics card |
 
-Tested on AMD only so far. NVIDIA and Intel recording is built in but not yet tested on real cards.
+Tested on AMD only so far. NVIDIA and Intel recording is built in but not yet tested on real cards. On old cards the app tries other ways to capture and encode by itself; if none works, the processor records in up to 720p and 30 FPS.
 
 ## Screenshots
 

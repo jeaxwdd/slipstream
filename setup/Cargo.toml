@@ -1,6 +1,6 @@
 [package]
 name = "slipstream-setup"
-version = "1.2.1"
+version = "1.2.2"
 description = "Slipstream Setup"
 authors = ["jeaxwd"]
 license-file = "../LICENSE.txt"

@@ -308,6 +308,7 @@
 "rec_saved": "Salvato: {g}",
 "rec_disk": "Meno di 1 GB è gratuito o il disco non può essere scritto. registrazione interrotta.",
 "rec_capture": "Questa schermata non può essere registrata in questo momento. Aggiorna il driver grafico e riprova.",
+"rec_slow": "La scheda grafica non può codificare video qui, quindi registra il processore, al massimo a 720p e 30 FPS. Un driver grafico più recente può aiutare.",
 "rec_empty": "Non c'è ancora niente da salvare. Attiva salvando prima gli ultimi secondi.",
 "rec_save": "Impossibile salvare il video. Controlla lo spazio libero sul tuo disco.",
 "no_clips": "Ancora nessuna clip. Le tue registrazioni, i momenti salvati e gli screenshot appaiono qui.",

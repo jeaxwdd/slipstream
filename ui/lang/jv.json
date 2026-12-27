@@ -308,6 +308,7 @@
 "rec_saved": "Disimpen: {g}",
 "rec_disk": "Kurang saking 1 GB kosong utawi disk punika boten saged dipuntulis. Rekaman dipunwiwiti.",
 "rec_capture": "Layar iki ora bisa direkam saiki. Panjenengan kedah nganyari driver grafis lan coba malih.",
+"rec_slow": "Kertu grafis ora bisa ngode video ing kene, mula prosesor sing ngrekam nganti 720p lan 30 FPS. Driver grafis sing luwih anyar bisa mbiyantu.",
 "rec_empty": "Ora ana kang kudu disimpan. Ngaktifaké nyimpen detik pungkasan pisanan.",
 "rec_save": "Video punika boten saged disinggahi. Priksa papan bébas ing disket sampeyan.",
 "no_clips": "Ora ana klip. Rekaman, momen sing disimpan lan screenshot katon ing kene.",

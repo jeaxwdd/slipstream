@@ -308,6 +308,7 @@
 "rec_saved": "I-save: {g}",
 "rec_disk": "Mas mababa sa 1 GB ay libre o ang disk ay hindi maaaring nakasulat. Ang recording ay tumigil.",
 "rec_capture": "Hindi ma-record ang screen na ito ngayon. I-update ang driver ng graphics at subukan muli.",
+"rec_slow": "Hindi kayang mag-encode ng video ng graphics card dito, kaya ang processor ang nagre-record nang hanggang 720p at 30 FPS. Maaaring makatulong ang mas bagong graphics driver.",
 "rec_empty": "Walang dapat i-save pa. I-on ang pag-save ng huling segundo una.",
 "rec_save": "Hindi naisa-save ang video. Tingnan ang libreng espasyo sa iyong disk.",
 "no_clips": "Walang mga clips pa. Lalabas dito ang iyong mga recording, naka-save na sandali at screenshot.",

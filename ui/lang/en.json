@@ -308,6 +308,7 @@
 "rec_saved": "Saved: {g}",
 "rec_disk": "Less than 1 GB is free or the disk can't be written. Recording stopped.",
 "rec_capture": "This screen can't be recorded right now. Update the graphics driver and try again.",
+"rec_slow": "The graphics card can't encode video here, so the processor records in up to 720p and 30 FPS. A newer graphics driver may help.",
 "rec_empty": "Nothing to save yet. Turn on instant replay first.",
 "rec_save": "The video couldn't be saved. Check the free space on your disk.",
 "no_clips": "No clips yet. Your recordings, saved moments and screenshots appear here.",
