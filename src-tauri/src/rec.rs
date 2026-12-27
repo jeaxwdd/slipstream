@@ -1,5 +1,5 @@
 //! Screen recording and the "last seconds" replay. ffmpeg grabs the screen from Windows, never from inside a game.
-use crate::{audio, boost, notice::{self, Kind}, store, sys};
+use crate::{audio, boost, notice::{self, Kind}, profile, store, sys, system};
 use serde::Serialize;
 use serde_json::Value;
 use std::{
@@ -70,7 +70,7 @@ enum Route {
 enum Source {
     /// The screen as the graphics card has it.
     Card,
-    /// The way of newer Windows 10, which also reaches a screen that belongs to the second card of a laptop.
+    /// The way of Windows 11. Not for Windows 10, which draws a yellow frame around the screen meanwhile.
     Windows,
     /// The oldest way: works without the graphics card, but slow, and some full-screen games stay black.
     Old,
@@ -79,6 +79,29 @@ enum Source {
 /// "mf_hw" is Windows' own way to the card's encoder, for old drivers.
 #[derive(Clone)]
 struct Encoder { name: &'static str, route: Route, source: Source, config: Config }
+/// The ways to try, best first.
+fn sources() -> impl Iterator<Item = Source> {
+    [Source::Card, Source::Windows, Source::Old].into_iter().filter(|s| *s != Source::Windows || !sys::capture_frame())
+}
+/// The card a screen is connected to and its number there. Laptops can have the screen on the second card.
+fn owner(c: &Config) -> (u32, u32) { sys::screens().get(c.monitor as usize).and_then(|s| sys::screen_card(s.handle())).unwrap_or((0, c.monitor)) }
+/// Options that must stand before the picture's description. ffmpeg takes the first card by itself.
+fn card_args(c: &Config, source: Source) -> Vec<String> {
+    let card = owner(c).0;
+    if source != Source::Card || card == 0 { return vec![] }
+    ["-init_hw_device", &format!("d3d11va=screen:{card}"), "-filter_hw_device", "screen"].map(String::from).into()
+}
+/// On a laptop Windows may run ffmpeg on the fast card, which is not allowed to see the screen.
+/// This is the same choice as "Power saving" for ffmpeg in Windows' graphics settings.
+fn use_screen_card() {
+    if let Ok((k, _)) = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).create_subkey(profile::GPU) {
+        let _ = k.set_value(program().as_os_str(), &"GpuPreference=1;");
+    }
+}
+/// Leaves nothing behind when the app is removed.
+pub fn forget_screen_card() {
+    if let Ok(k) = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).open_subkey_with_flags(profile::GPU, winreg::enums::KEY_SET_VALUE) { let _ = k.delete_value(program().as_os_str()); }
+}
 impl Encoder { fn software(&self) -> bool { self.name == "libopenh264" } }
 fn size(c: &Config) -> (u32, u32) {
     let (w, h) = sys::screens().get(c.monitor as usize).map_or((1920, 1080), |s| (s.width, s.height));
@@ -93,7 +116,7 @@ fn grab(c: &Config, path: Route, source: Source) -> String {
     let (cursor, screen) = (c.cursor as u8, sys::screens());
     let monitor = screen.get(c.monitor as usize);
     let f = match source {
-        Source::Card => format!("ddagrab=output_idx={}:framerate={look}:draw_mouse={cursor}:output_fmt=bgra{pick}", c.monitor),
+        Source::Card => format!("ddagrab=output_idx={}:framerate={look}:draw_mouse={cursor}:output_fmt=bgra{pick}", owner(c).1),
         Source::Windows => format!("gfxcapture=hmonitor={}:max_framerate={look}:capture_cursor={cursor}:output_fmt=bgra{pick}", monitor.map_or(0, sys::Screen::handle)),
         Source::Old => { let (x, y, w, h) = monitor.map_or((0, 0, 1920, 1080), |s| (s.x, s.y, s.width, s.height));
             format!(r"movie=filename=desktop:f=gdigrab:format_opts=framerate={}\\:draw_mouse={cursor}\\:offset_x={x}\\:offset_y={y}\\:video_size={w}x{h},setpts=PTS-STARTPTS", c.fps) }
@@ -114,7 +137,7 @@ static STUCK: Mutex<Vec<(&str, Route)>> = Mutex::new(vec![]);
 /// Records a moment. A driver that hangs counts as one that fails.
 fn works(e: &Encoder) -> bool {
     if STUCK.lock().unwrap().contains(&(e.name, e.route)) { return false }
-    let Ok(mut child) = ffmpeg().args(["-filter_complex", &grab(&e.config, e.route, e.source), "-map", "[v]", "-fps_mode", "cfr"]).args(encoder_args(e.name, 8_000_000))
+    let Ok(mut child) = ffmpeg().args(card_args(&e.config, e.source)).args(["-filter_complex", &grab(&e.config, e.route, e.source), "-map", "[v]", "-fps_mode", "cfr"]).args(encoder_args(e.name, 8_000_000))
         .args(["-frames:v", "8", "-f", "null", "-"]).spawn() else { return false };
     for _ in 0..400 {
         match child.try_wait() { Ok(None) => std::thread::sleep(Duration::from_millis(25)), r => return r.is_ok_and(|s| s.is_some_and(|s| s.success())) }
@@ -158,10 +181,16 @@ fn search(c: &Config) -> Option<Encoder> {
     let (w, h) = sys::screens().get(c.monitor as usize).map_or((1920, 1080), |s| (s.width, s.height));
     let small = light(c, h);
     // OpenH264 needs nothing from Windows or the card, so if it fails the picture itself is missing.
-    let source = [Source::Card, Source::Windows, Source::Old].into_iter().find(|s| works(&make(("libopenh264", Route::Cpu), *s, &small)))?;
+    let sees = |s: &Source| works(&make(("libopenh264", Route::Cpu), *s, &small));
+    let mut source = sources().find(sees)?;
+    let spare = source != Source::Card;
+    if spare && system::cards().len() > 1 {
+        use_screen_card();
+        if sees(&Source::Card) { source = Source::Card }
+    }
     let card = |c: &Config| normal.into_iter().filter(|e| e.1 == Route::Cpu).map(|e| make(e, source, c)).find(works);
     let c = Config { fps: if source == Source::Old { c.fps.min(30) } else { c.fps }, ..c.clone() };
-    if source != Source::Card { if let Some(e) = card(&c) { return Some(e) } }
+    if spare { if let Some(e) = card(&c) { return Some(e) } }
     smaller(&c, (w, h)).iter().find_map(card)
         // Not the software encoder of Windows: it stops after a second as soon as sound is recorded with it.
         .or_else(|| Some(make(("libopenh264", Route::Cpu), source, &small)))
@@ -225,7 +254,7 @@ impl Engine {
         let Encoder { name, route, source, config: fit } = encoder(&c)?;
         let (w, h) = size(&fit);
         let fps = fit.fps.to_string();
-        let mut child = ffmpeg()
+        let mut child = ffmpeg().args(card_args(&fit, source))
             .args(["-f", "f32le", "-ar", "48000", "-ac", "2", "-i", "pipe:0", "-filter_complex", &grab(&fit, route, source)])
             .args(["-map", "[v]", "-map", "0:a", "-fps_mode", "cfr", "-r", &fps, "-g", &fps])
             .args(encoder_args(name, bitrate(w, h, fit.fps, &fit.quality)))
@@ -438,9 +467,9 @@ pub fn clip() -> bool {
 pub fn screenshot() -> bool {
     let out = free_name(&format!("{} {}", title(), sys::stamp()), "png");
     let c = Config { fps: 30, cursor: false, height: 0, ..config() };
-    let ok = [Source::Card, Source::Windows, Source::Old].into_iter().any(|s| {
+    let ok = sources().any(|s| {
         let f = grab(&c, Route::Rgb, s).replace("[v]", ",format=rgb24[v]");
-        ffmpeg().args(["-filter_complex", &f, "-map", "[v]", "-frames:v", "1"]).arg(&out).status().is_ok_and(|s| s.success())
+        ffmpeg().args(card_args(&c, s)).args(["-filter_complex", &f, "-map", "[v]", "-frames:v", "1"]).arg(&out).status().is_ok_and(|s| s.success())
     });
     with!(s => if ok { s.saved = out.file_name().map(|n| n.to_string_lossy().into()) } else { s.error = Some("capture") });
     report(ok, "shot", "Screenshot saved", "");
@@ -467,6 +496,19 @@ pub fn shut_down() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn every_screen_has_a_card() {
+        for s in sys::screens() { assert!(sys::screen_card(s.handle()).is_some()) }
+        assert!(!sys::capture_frame() || sources().all(|s| s != Source::Windows));
+    }
+    #[test]
+    fn card_choice_is_written_and_forgotten() {
+        let read = || winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).open_subkey(profile::GPU).and_then(|k| k.get_value::<String, _>(program().as_os_str())).ok();
+        use_screen_card();
+        assert_eq!(read().as_deref(), Some("GpuPreference=1;"));
+        forget_screen_card();
+        assert_eq!(read(), None);
+    }
     #[test]
     fn old_cards_get_a_smaller_picture() {
         let c = |height, fps| Config { fps, height, quality: "mid".into(), cursor: true, monitor: 0 };

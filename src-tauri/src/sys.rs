@@ -336,6 +336,16 @@ pub struct Screen { pub device: Vec<u16>, pub x: i32, pub y: i32, pub width: u32
 impl Screen {
     pub fn handle(&self) -> usize { unsafe { MonitorFromPoint(POINT { x: self.x, y: self.y }, MONITOR_DEFAULTTOPRIMARY) as usize } }
 }
+/// Which graphics card a screen belongs to, and its number among the screens of that card.
+pub fn screen_card(handle: usize) -> Option<(u32, u32)> {
+    use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1};
+    unsafe {
+        let f: IDXGIFactory1 = CreateDXGIFactory1().ok()?;
+        (0..).map_while(|a| Some((a, f.EnumAdapters1(a).ok()?))).find_map(|(a, card)| {
+            (0..).map_while(|o| card.EnumOutputs(o).ok()).position(|o| o.GetDesc().is_ok_and(|d| d.Monitor.0 as usize == handle)).map(|o| (a, o as u32))
+        })
+    }
+}
 /// The lock screen or a question for approval covers the desktop; programs cannot see it then.
 pub fn locked() -> bool {
     use windows_sys::Win32::System::StationsAndDesktops::*;
@@ -352,6 +362,11 @@ fn mode(device: &[u16], n: u32) -> Option<DEVMODEW> {
         m.dmSize = size_of::<DEVMODEW>() as u16;
         (EnumDisplaySettingsW(device.as_ptr(), n, &mut m) != 0).then_some(m)
     }
+}
+/// Windows 10 draws a yellow frame around the screen while programs use its newer way of capturing. Windows 11 can leave it out.
+pub fn capture_frame() -> bool {
+    winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE).open_subkey(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion")
+        .and_then(|k| k.get_value::<String, _>("CurrentBuild")).ok().and_then(|b| b.parse::<u32>().ok()).is_none_or(|b| b < 22000)
 }
 /// Screens in use, with the current refresh rate and the best one for the same resolution.
 pub fn screens() -> Vec<Screen> {

@@ -48,7 +48,7 @@ pub struct Check { id: &'static str, good: bool, a: String, b: String, fix: bool
 pub struct Report { cpu: String, gpu: String, vendor: &'static str, ram: String, windows: String, screen: String, checks: Vec<Check> }
 
 /// Graphics cards as name, driver date (month-day-year) and maker.
-fn cards() -> Vec<(String, String, &'static str)> {
+pub fn cards() -> Vec<(String, String, &'static str)> {
     let Ok(class) = RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}") else { return vec![] };
     let mut v: Vec<_> = class.enum_keys().flatten().filter_map(|k| {
         let k = class.open_subkey(k).ok()?;

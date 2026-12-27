@@ -313,7 +313,7 @@ fn set_files(g: &steam::Game, preset: &str, smooth: bool) -> &'static str {
 }
 
 const LAYERS: &str = r"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers";
-const GPU: &str = r"Software\Microsoft\DirectX\UserGpuPreferences";
+pub const GPU: &str = r"Software\Microsoft\DirectX\UserGpuPreferences";
 fn reg_get(path: &str, exe: &str) -> Option<String> { RegKey::predef(HKEY_CURRENT_USER).open_subkey(path).ok()?.get_value(exe).ok() }
 fn reg_set(path: &str, exe: &str, v: Option<&str>) -> bool {
     RegKey::predef(HKEY_CURRENT_USER).create_subkey(path)

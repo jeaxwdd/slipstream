@@ -327,6 +327,7 @@ fn main() {
     if has("--goodbye") || has("--restore") {
         boost::restore();
         tweaks::set_autostart(false);
+        rec::forget_screen_card();
         std::process::exit(if has("--restore") { let games = profile::reset_all(); let (windows, dns) = (tweaks::restore_all(), net::dns_set("back")); !(windows && games && dns) as i32 } else { 0 });
     }
     let (hidden, quit) = (has("--tray"), has("--quit"));

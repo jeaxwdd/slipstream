@@ -8,7 +8,7 @@
 
 Frees memory, gives the game the processor, tunes 2000 games one by one, records your best moments, and puts everything back when you are done.
 
-[**Download for Windows**](https://github.com/jeaxwdd/slipstream/releases/latest/download/Slipstream-Setup.exe) · [Website](https://jeaxtech.org/apps/slipstream) · [What's new](docs/releases/v1.2.2.md)
+[**Download for Windows**](https://github.com/jeaxwdd/slipstream/releases/latest/download/Slipstream-Setup.exe) · [Website](https://jeaxtech.org/apps/slipstream) · [What's new](docs/releases/v1.2.3.md)
 
 ![Slipstream running: the detailed boost, game deals, recording and tools](docs/media/demo.gif)
 
